@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تسجيل الدخول - نظام تحديث بيانات كشف الإغاثة</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+            background-color: #f3f4f6;
+            color: #111827;
+            margin: 0;
+            padding: 2rem 1rem;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            box-sizing: border-box;
+        }
+        .card {
+            background: #ffffff;
+            border-radius: 0.75rem;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+            padding: 2rem;
+            width: 100%;
+            max-width: 420px;
+        }
+        h1 {
+            font-size: 1.35rem;
+            margin: 0 0 0.5rem;
+            color: #1f2937;
+        }
+        p.subtitle {
+            margin: 0 0 1.5rem;
+            color: #4b5563;
+            font-size: 0.95rem;
+        }
+        .alert-error {
+            background-color: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #991b1b;
+            padding: 0.75rem 1rem;
+            border-radius: 0.5rem;
+            margin-bottom: 1.25rem;
+            font-size: 0.92rem;
+        }
+        .form-group {
+            margin-bottom: 1rem;
+        }
+        label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 0.4rem;
+            font-size: 0.95rem;
+        }
+        input {
+            width: 100%;
+            padding: 0.65rem 0.75rem;
+            border: 1px solid #d1d5db;
+            border-radius: 0.5rem;
+            font-size: 1rem;
+            box-sizing: border-box;
+            direction: ltr;
+            text-align: right;
+        }
+        input:focus {
+            outline: none;
+            border-color: #2563eb;
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+        }
+        button {
+            width: 100%;
+            padding: 0.75rem;
+            background-color: #1d4ed8;
+            color: #ffffff;
+            border: none;
+            border-radius: 0.5rem;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 0.5rem;
+        }
+        button:hover {
+            background-color: #1e40af;
+        }
+    </style>
+</head>
+<body>
+    <main class="card">
+        <h1>تحديث بيانات كشف الإغاثة</h1>
+        <p class="subtitle">يرجى إدخال رقم هوية رب الأسرة وآخر 4 أرقام من رقم الجوال الأساسي.</p>
+
+        {% if error_message %}
+        <div class="alert-error" role="alert">{{ error_message }}</div>
+        {% endif %}
+
+        <form method="post" action="">
+            {% csrf_token %}
+            <div class="form-group">
+                <label for="national_id">رقم هوية رب الأسرة (9 أرقام)</label>
+                <input
+                    type="text"
+                    id="national_id"
+                    name="national_id"
+                    value="{{ national_id }}"
+                    maxlength="9"
+                    inputmode="numeric"
+                    autocomplete="off"
+                    required
+                    placeholder="مثال: 100000001"
+                >
+            </div>
+            <div class="form-group">
+                <label for="mobile_last4">آخر 4 أرقام من رقم الجوال</label>
+                <input
+                    type="text"
+                    id="mobile_last4"
+                    name="mobile_last4"
+                    maxlength="4"
+                    inputmode="numeric"
+                    autocomplete="off"
+                    required
+                    placeholder="مثال: 0001"
+                >
+            </div>
+            <button type="submit">دخول</button>
+        </form>
+    </main>
+</body>
+</html>

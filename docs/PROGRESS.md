@@ -6,7 +6,7 @@
 
 ## الحالة الحالية
 
-- **المرحلة الحالية:** جاهز لبدء `TASK-03` (تم إتمام `TASK-02`)
+- **المرحلة الحالية:** جاهز لبدء `TASK-04` (تم إتمام `TASK-03`)
 - **نطاق التركيز:** Phase 1 — MVP (واجهتا المستفيد: تسجيل الدخول + مراجعة وتعديل البيانات)
 
 ---
@@ -46,3 +46,9 @@
 - **ما تم إنجازه:** إنشاء أمر الإدارة `seed_demo_data` في `beneficiaries/management/commands/seed_demo_data.py` لإضافة 5 أسر تجريبية بحالات متنوعة (متزوج مع أطفال وأيتام وجريح، أرملة بزوج شهيد، عازب جريح/حالة خاصة، مطلقة بطلب `قيد المراجعة`، متزوج بطلب `تم قبوله`) بشكل idempotent، مع إضافة اختباري فشل ونجاح في `beneficiaries/tests.py`.
 - **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 11 tests — OK)، وتشغيل `manage.py seed_demo_data` مرتين بنجاح.
 - **Commit:** `feat(beneficiaries): add idempotent seed_demo_data command and tests (TASK-02)`
+
+### [TASK-03] — قواعد التحقق ومنطق الجلسة والدخول
+- **التاريخ:** 2026-12-11
+- **ما تم إنجازه:** إنشاء `beneficiaries/validators.py` (التحقق من الهوية 9 أرقام، الجوال `05xxxxxxxx`، آخر 4 أرقام، عدم قبول تواريخ مستقبلية، عمر الطفل ≤ 15 سنة)، وتنفيذ واجهة الدخول (`/` و `/login/`) ومنطق الجلسة وكشف رقم هوية الزوج ومسار `/logout/` ومسار `/review/` المحمي مؤقتاً، مع ربط المسارات في `config/urls.py` وإضافة 13 اختبار وحدة وتكامل.
+- **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 24 tests — OK).
+- **Commit:** `feat(beneficiaries): add validators, login/logout views, and auth tests (TASK-03)`

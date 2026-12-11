@@ -1,10 +1,13 @@
+from datetime import date, timedelta
 from io import StringIO
 
+from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import IntegrityError
 from django.db.models.deletion import ProtectedError
-from django.test import TestCase
+from django.test import Client, TestCase
+from django.urls import reverse
 
 from .models import (
     Family,
@@ -16,6 +19,14 @@ from .models import (
     UpdateRequest,
     UpdateRequestMember,
 )
+from .validators import (
+    validate_child_age,
+    validate_mobile_last4,
+    validate_mobile_number,
+    validate_national_id,
+    validate_not_future_date,
+)
+from .views import INVALID_CREDENTIALS_ERROR, SESSION_FAMILY_KEY, SPOUSE_LOGIN_ERROR
 
 
 class LookupAndModelConstraintFailureTests(TestCase):
@@ -233,3 +244,133 @@ class SeedDemoDataCommandTests(TestCase):
         self.assertEqual(FamilyMember.objects.count(), 7)
         self.assertEqual(UpdateRequest.objects.count(), 2)
         self.assertEqual(UpdateRequestMember.objects.count(), 2)
+
+
+class ValidatorTests(TestCase):
+    """Unit tests for input validators (failure-first)."""
+
+    def test_national_id_invalid_cases_fail(self):
+        invalid_ids = ["", "12345678", "1234567890", "12345abc9", "١٢٣٤٥٦٧٨٩"]
+        for value in invalid_ids:
+            with self.assertRaises(ValidationError):
+                validate_national_id(value)
+
+    def test_mobile_number_invalid_cases_fail(self):
+        invalid_mobiles = ["", "059123456", "05912345678", "0691234567", "05912abc67"]
+        for value in invalid_mobiles:
+            with self.assertRaises(ValidationError):
+                validate_mobile_number(value)
+
+    def test_mobile_last4_invalid_cases_fail(self):
+        for value in ["", "123", "12345", "12a4"]:
+            with self.assertRaises(ValidationError):
+                validate_mobile_last4(value)
+
+    def test_future_date_fails(self):
+        tomorrow = date.today() + timedelta(days=1)
+        with self.assertRaises(ValidationError):
+            validate_not_future_date(tomorrow)
+
+    def test_child_age_over_15_fails(self):
+        ref = date(2026, 12, 11)
+        too_old = date(2011, 12, 10)  # 16 years old? No, 15 years and 1 day -> > 15!
+        # Wait: 2026 - 2010 = 16 years; 2011-12-10 on 2026-12-11 is 15 years + 1 day,
+        # let's test clearly 16 years old (2010-12-11)
+        with self.assertRaises(ValidationError):
+            validate_child_age(date(2010, 12, 11), reference_date=ref)
+        with self.assertRaises(ValidationError):
+            validate_child_age(too_old - timedelta(days=365), reference_date=ref)
+
+    def test_valid_inputs_pass(self):
+        validate_national_id("100000001")
+        validate_mobile_number("0591234567")
+        validate_mobile_last4("4567")
+        today = date(2026, 12, 11)
+        validate_not_future_date(today, reference_date=today)
+        validate_child_age(date(2011, 12, 11), reference_date=today)  # exactly 15
+
+
+class AuthFlowTests(TestCase):
+    """Integration tests for login, spouse detection, CSRF, session protection, and logout."""
+
+    def setUp(self):
+        self.gender_male = Gender.objects.get(code="male")
+        self.marital_married = MaritalStatus.objects.get(code="married")
+        self.housing_tent = HousingStatus.objects.get(code="tent")
+        self.family = Family.objects.create(
+            head_national_id="100000001",
+            head_full_name="أحمد محمد حسن خليل",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0591000001",
+            family_size=4,
+            housing_status=self.housing_tent,
+            spouse_national_id="200000001",
+            spouse_full_name="فاطمة علي محمود",
+        )
+        self.login_url = reverse("login")
+        self.logout_url = reverse("logout")
+        self.review_url = reverse("review")
+
+    def test_tc_f01_invalid_national_id_format_rejected(self):
+        response = self.client.post(
+            self.login_url,
+            {"national_id": "12345", "mobile_last4": "0001"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(SESSION_FAMILY_KEY, self.client.session)
+        self.assertContains(response, "9 أرقام إنجليزية")
+
+    def test_tc_f02_wrong_mobile_last4_rejected_without_leaking_id(self):
+        response = self.client.post(
+            self.login_url,
+            {"national_id": "100000001", "mobile_last4": "9999"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(SESSION_FAMILY_KEY, self.client.session)
+        self.assertContains(response, INVALID_CREDENTIALS_ERROR)
+
+    def test_tc_f03_unknown_national_id_rejected(self):
+        response = self.client.post(
+            self.login_url,
+            {"national_id": "999999999", "mobile_last4": "0001"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(SESSION_FAMILY_KEY, self.client.session)
+        self.assertContains(response, INVALID_CREDENTIALS_ERROR)
+
+    def test_tc_f04_spouse_national_id_shows_specific_message(self):
+        response = self.client.post(
+            self.login_url,
+            {"national_id": "200000001", "mobile_last4": "0001"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(SESSION_FAMILY_KEY, self.client.session)
+        self.assertContains(response, SPOUSE_LOGIN_ERROR)
+
+    def test_tc_f05_unauthenticated_review_redirects_to_login(self):
+        response = self.client.get(self.review_url)
+        self.assertRedirects(response, self.login_url)
+
+    def test_tc_f06_post_without_csrf_token_forbidden(self):
+        csrf_client = Client(enforce_csrf_checks=True)
+        response = csrf_client.post(
+            self.login_url,
+            {"national_id": "100000001", "mobile_last4": "0001"},
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_tc_s01_and_s09_head_login_and_logout(self):
+        login_response = self.client.post(
+            self.login_url,
+            {"national_id": "100000001", "mobile_last4": "0001"},
+        )
+        self.assertRedirects(login_response, self.review_url)
+        self.assertEqual(self.client.session.get(SESSION_FAMILY_KEY), self.family.id)
+
+        review_response = self.client.get(self.review_url)
+        self.assertEqual(review_response.status_code, 200)
+
+        logout_response = self.client.post(self.logout_url)
+        self.assertRedirects(logout_response, self.login_url)
+        self.assertNotIn(SESSION_FAMILY_KEY, self.client.session)
