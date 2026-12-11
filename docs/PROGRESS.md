@@ -6,7 +6,7 @@
 
 ## الحالة الحالية
 
-- **المرحلة الحالية:** جاهز لبدء التنفيذ — المرحلة الأولى (`TASK-01`)
+- **المرحلة الحالية:** جاهز لبدء `TASK-02` (تم إتمام `TASK-01`)
 - **نطاق التركيز:** Phase 1 — MVP (واجهتا المستفيد: تسجيل الدخول + مراجعة وتعديل البيانات)
 
 ---
@@ -35,4 +35,8 @@
 - **Commit:** `<hash>` — رسالة الـ commit.
 ```
 
-*(لا توجد مهام تنفيذية مسجلة بعد)*
+### [TASK-01] — إنشاء تطبيق `beneficiaries` والنماذج والجداول المرجعية
+- **التاريخ:** 2026-12-11
+- **ما تم إنجازه:** إنشاء تطبيق `beneficiaries` وتسجيله في `config/settings.py`، وبناء النماذج (`Gender`, `MaritalStatus`, `HousingStatus`, `SpecialCaseType`, `Family`, `FamilyMember`, `UpdateRequest`, `UpdateRequestMember`) مع Data Migration (`0002_seed_lookups.py`) لتعبئة القيم الابتدائية للجداول المرجعية، وكتابة 9 اختبارات وحدة تغطي حالات الفشل والنجاح.
+- **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 9 tests — OK).
+- **Commit:** `feat(beneficiaries): implement models, lookup seed migration, and tests (TASK-01)`
