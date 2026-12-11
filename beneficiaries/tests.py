@@ -1,3 +1,7 @@
+from io import StringIO
+
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.db import IntegrityError
 from django.db.models.deletion import ProtectedError
 from django.test import TestCase
@@ -196,3 +200,36 @@ class LookupSeedAndModelSuccessTests(TestCase):
         self.assertIn("400100201", str(member))
         self.assertIn("قيد المراجعة", str(req))
         self.assertIn("400100201", str(req_member))
+
+
+class SeedDemoDataCommandTests(TestCase):
+    """Tests for seed_demo_data management command (failure-first and idempotency)."""
+
+    def test_seed_command_fails_when_lookups_missing(self):
+        Gender.objects.all().delete()
+        with self.assertRaises(CommandError):
+            call_command("seed_demo_data", stdout=StringIO())
+
+    def test_seed_command_creates_diverse_data_and_is_idempotent(self):
+        out = StringIO()
+        call_command("seed_demo_data", stdout=out)
+
+        self.assertEqual(Family.objects.count(), 5)
+        self.assertEqual(FamilyMember.objects.count(), 7)
+        self.assertEqual(UpdateRequest.objects.count(), 2)
+        self.assertEqual(
+            UpdateRequest.objects.filter(status=UpdateRequest.Status.PENDING).count(),
+            1,
+        )
+        self.assertEqual(
+            UpdateRequest.objects.filter(status=UpdateRequest.Status.APPROVED).count(),
+            1,
+        )
+        self.assertEqual(UpdateRequestMember.objects.count(), 2)
+
+        # Running the command a second time must be idempotent
+        call_command("seed_demo_data", stdout=StringIO())
+        self.assertEqual(Family.objects.count(), 5)
+        self.assertEqual(FamilyMember.objects.count(), 7)
+        self.assertEqual(UpdateRequest.objects.count(), 2)
+        self.assertEqual(UpdateRequestMember.objects.count(), 2)

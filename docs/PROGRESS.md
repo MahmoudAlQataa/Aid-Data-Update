@@ -6,7 +6,7 @@
 
 ## الحالة الحالية
 
-- **المرحلة الحالية:** جاهز لبدء `TASK-02` (تم إتمام `TASK-01`)
+- **المرحلة الحالية:** جاهز لبدء `TASK-03` (تم إتمام `TASK-02`)
 - **نطاق التركيز:** Phase 1 — MVP (واجهتا المستفيد: تسجيل الدخول + مراجعة وتعديل البيانات)
 
 ---
@@ -40,3 +40,9 @@
 - **ما تم إنجازه:** إنشاء تطبيق `beneficiaries` وتسجيله في `config/settings.py`، وبناء النماذج (`Gender`, `MaritalStatus`, `HousingStatus`, `SpecialCaseType`, `Family`, `FamilyMember`, `UpdateRequest`, `UpdateRequestMember`) مع Data Migration (`0002_seed_lookups.py`) لتعبئة القيم الابتدائية للجداول المرجعية، وكتابة 9 اختبارات وحدة تغطي حالات الفشل والنجاح.
 - **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 9 tests — OK).
 - **Commit:** `feat(beneficiaries): implement models, lookup seed migration, and tests (TASK-01)`
+
+### [TASK-02] — أمر تهيئة بيانات تجريبية (`seed_demo_data`)
+- **التاريخ:** 2026-12-11
+- **ما تم إنجازه:** إنشاء أمر الإدارة `seed_demo_data` في `beneficiaries/management/commands/seed_demo_data.py` لإضافة 5 أسر تجريبية بحالات متنوعة (متزوج مع أطفال وأيتام وجريح، أرملة بزوج شهيد، عازب جريح/حالة خاصة، مطلقة بطلب `قيد المراجعة`، متزوج بطلب `تم قبوله`) بشكل idempotent، مع إضافة اختباري فشل ونجاح في `beneficiaries/tests.py`.
+- **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 11 tests — OK)، وتشغيل `manage.py seed_demo_data` مرتين بنجاح.
+- **Commit:** `feat(beneficiaries): add idempotent seed_demo_data command and tests (TASK-02)`
