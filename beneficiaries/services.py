@@ -1,0 +1,375 @@
+from datetime import date
+from types import SimpleNamespace
+
+from django.core.exceptions import ValidationError
+from django.db import transaction
+
+from .models import (
+    Gender,
+    HousingStatus,
+    MaritalStatus,
+    SpecialCaseType,
+    UpdateRequest,
+    UpdateRequestMember,
+)
+from .validators import (
+    validate_child_age,
+    validate_mobile_number,
+    validate_national_id,
+    validate_not_future_date,
+)
+
+
+def _parse_date(raw_value, field_label, errors):
+    raw = (raw_value or "").strip()
+    if not raw:
+        errors.append(f"حقل {field_label} إجباري.")
+        return None
+    try:
+        parsed = date.fromisoformat(raw)
+    except ValueError:
+        errors.append(f"صيغة {field_label} غير صالحة.")
+        return None
+    try:
+        validate_not_future_date(parsed)
+    except ValidationError as exc:
+        errors.append(f"{field_label}: {exc.message}")
+        return parsed
+    return parsed
+
+
+def _parse_active_lookup(model_cls, raw_id, field_label, required, errors):
+    raw = (raw_id or "").strip()
+    if not raw:
+        if required:
+            errors.append(f"حقل {field_label} إجباري.")
+        return None
+    try:
+        pk = int(raw)
+    except ValueError:
+        errors.append(f"قيمة {field_label} غير صالحة.")
+        return None
+    obj = model_cls.objects.filter(id=pk, is_active=True).first()
+    if obj is None:
+        errors.append(f"القيمة المختارة في {field_label} غير موجودة أو غير مفعّلة.")
+        return None
+    return obj
+
+
+def _parse_member_card(post_data, index, errors, seen_national_ids):
+    prefix = f"member_{index}_"
+    full_name = post_data.get(f"{prefix}full_name", "").strip()
+    national_id = post_data.get(f"{prefix}national_id", "").strip()
+
+    is_orphan = bool(post_data.get(f"{prefix}is_orphan"))
+    is_child = bool(post_data.get(f"{prefix}is_child"))
+    is_injured = bool(post_data.get(f"{prefix}is_injured"))
+    is_special_case = bool(post_data.get(f"{prefix}is_special_case"))
+    is_martyr = bool(post_data.get(f"{prefix}is_martyr"))
+
+    label = f"الفرد #{index + 1}"
+
+    if not full_name:
+        errors.append(f"{label}: اسم الفرد إجباري.")
+    try:
+        validate_national_id(national_id)
+        if national_id in seen_national_ids:
+            errors.append(f"{label}: رقم الهوية {national_id} مكرر داخل نفس الطلب.")
+        else:
+            seen_national_ids.add(national_id)
+    except ValidationError as exc:
+        errors.append(f"{label}: {exc.message}")
+
+    has_any_status = any([is_orphan, is_child, is_injured, is_special_case, is_martyr])
+    if not has_any_status:
+        errors.append(f"{label}: يجب اختيار حالة واحدة على الأقل.")
+
+    if is_martyr and any([is_orphan, is_child, is_injured, is_special_case]):
+        errors.append(f"{label}: لا يمكن الجمع بين حالة شهيد وأي حالة أخرى.")
+
+    birth_date = None
+    if is_orphan or is_child:
+        birth_date = _parse_date(
+            post_data.get(f"{prefix}birth_date"), f"{label} - تاريخ الميلاد", errors
+        )
+        if is_child and birth_date is not None:
+            try:
+                validate_child_age(birth_date)
+            except ValidationError as exc:
+                errors.append(f"{label}: {exc.message}")
+
+    injury_date = None
+    if is_injured:
+        injury_date = _parse_date(
+            post_data.get(f"{prefix}injury_date"), f"{label} - تاريخ الإصابة", errors
+        )
+
+    martyrdom_date = None
+    if is_martyr:
+        martyrdom_date = _parse_date(
+            post_data.get(f"{prefix}martyrdom_date"),
+            f"{label} - تاريخ الاستشهاد",
+            errors,
+        )
+
+    special_case_type = None
+    special_case_notes = ""
+    if is_special_case:
+        special_case_type = _parse_active_lookup(
+            SpecialCaseType,
+            post_data.get(f"{prefix}special_case_type"),
+            f"{label} - نوع الحالة الخاصة",
+            required=True,
+            errors=errors,
+        )
+        special_case_notes = post_data.get(f"{prefix}special_case_notes", "").strip()
+
+    cleaned_member = {
+        "national_id": national_id,
+        "full_name": full_name,
+        "is_orphan": is_orphan,
+        "is_child": is_child,
+        "birth_date": birth_date,
+        "is_injured": is_injured,
+        "injury_date": injury_date,
+        "is_martyr": is_martyr,
+        "martyrdom_date": martyrdom_date,
+        "is_special_case": is_special_case,
+        "special_case_type": special_case_type,
+        "special_case_notes": special_case_notes,
+    }
+    member_ns = SimpleNamespace(
+        **cleaned_member,
+        special_case_type_id=special_case_type.id if special_case_type else None,
+    )
+    return cleaned_member, member_ns
+
+
+def parse_and_validate_review_submission(post_data, family):
+    """Validate full review form submission and return (cleaned_data, errors, form_state)."""
+    errors = []
+
+    if post_data.get("head_is_martyr"):
+        errors.append("خيار شهيد غير مدعوم لرب الأسرة.")
+
+    head_full_name = post_data.get("head_full_name", "").strip()
+    if not head_full_name:
+        errors.append("حقل اسم رب الأسرة رباعي إجباري.")
+
+    head_gender = _parse_active_lookup(
+        Gender, post_data.get("head_gender"), "الجنس", required=True, errors=errors
+    )
+    marital_status = _parse_active_lookup(
+        MaritalStatus,
+        post_data.get("marital_status"),
+        "الحالة الاجتماعية",
+        required=True,
+        errors=errors,
+    )
+    housing_status = _parse_active_lookup(
+        HousingStatus,
+        post_data.get("housing_status"),
+        "وضع السكن",
+        required=True,
+        errors=errors,
+    )
+
+    mobile_1 = post_data.get("mobile_1", "").strip()
+    if not mobile_1:
+        errors.append("حقل رقم الجوال 1 إجباري.")
+    else:
+        try:
+            validate_mobile_number(mobile_1)
+        except ValidationError as exc:
+            errors.append(f"رقم الجوال 1: {exc.message}")
+
+    mobile_2_raw = post_data.get("mobile_2", "").strip()
+    mobile_2 = mobile_2_raw or None
+    if mobile_2 is not None:
+        try:
+            validate_mobile_number(mobile_2)
+        except ValidationError as exc:
+            errors.append(f"رقم الجوال 2: {exc.message}")
+
+    family_size_raw = post_data.get("family_size", "").strip()
+    family_size = None
+    if not family_size_raw:
+        errors.append("حقل عدد الأفراد إجباري.")
+    else:
+        try:
+            family_size = int(family_size_raw)
+            if family_size < 1:
+                errors.append("عدد الأفراد يجب أن يكون رقماً صحيحاً موجباً (1 فأكثر).")
+        except ValueError:
+            errors.append("عدد الأفراد يجب أن يكون رقماً صحيحاً.")
+
+    head_is_injured = bool(post_data.get("head_is_injured"))
+    head_injury_date = None
+    if head_is_injured:
+        head_injury_date = _parse_date(
+            post_data.get("head_injury_date"), "تاريخ إصابة رب الأسرة", errors
+        )
+
+    head_is_special_case = bool(post_data.get("head_is_special_case"))
+    head_special_case_type = None
+    head_special_case_notes = ""
+    if head_is_special_case:
+        head_special_case_type = _parse_active_lookup(
+            SpecialCaseType,
+            post_data.get("head_special_case_type"),
+            "نوع الحالة الخاصة لرب الأسرة",
+            required=True,
+            errors=errors,
+        )
+        head_special_case_notes = post_data.get("head_special_case_notes", "").strip()
+
+    # Spouse conditional fields
+    marital_code = marital_status.code if marital_status else ""
+    hide_spouse = marital_code in ("single", "divorced")
+
+    spouse_national_id = None
+    spouse_full_name = ""
+    spouse_is_injured = False
+    spouse_injury_date = None
+    spouse_is_martyr = False
+    spouse_martyrdom_date = None
+    spouse_is_special_case = False
+    spouse_special_case_type = None
+    spouse_special_case_notes = ""
+
+    if not hide_spouse:
+        spouse_nid_raw = post_data.get("spouse_national_id", "").strip()
+        spouse_full_name = post_data.get("spouse_full_name", "").strip()
+        if marital_code in ("married", "widowed"):
+            if not spouse_nid_raw:
+                errors.append("حقل رقم هوية الزوج/الزوجة إجباري.")
+            else:
+                try:
+                    validate_national_id(spouse_nid_raw)
+                except ValidationError as exc:
+                    errors.append(f"رقم هوية الزوج/الزوجة: {exc.message}")
+            if not spouse_full_name:
+                errors.append("حقل اسم الزوج/الزوجة إجباري.")
+        spouse_national_id = spouse_nid_raw or None
+
+        spouse_is_injured = bool(post_data.get("spouse_is_injured"))
+        spouse_is_martyr = bool(post_data.get("spouse_is_martyr"))
+        spouse_is_special_case = bool(post_data.get("spouse_is_special_case"))
+
+        if spouse_is_martyr and (spouse_is_injured or spouse_is_special_case):
+            errors.append(
+                "الزوج/الزوجة: لا يمكن الجمع بين حالة شهيد وحالة جريح أو حالة خاصة."
+            )
+
+        if spouse_is_injured:
+            spouse_injury_date = _parse_date(
+                post_data.get("spouse_injury_date"), "تاريخ إصابة الزوج/الزوجة", errors
+            )
+        if spouse_is_martyr:
+            spouse_martyrdom_date = _parse_date(
+                post_data.get("spouse_martyrdom_date"),
+                "تاريخ استشهاد الزوج/الزوجة",
+                errors,
+            )
+        if spouse_is_special_case:
+            spouse_special_case_type = _parse_active_lookup(
+                SpecialCaseType,
+                post_data.get("spouse_special_case_type"),
+                "نوع الحالة الخاصة للزوج/الزوجة",
+                required=True,
+                errors=errors,
+            )
+            spouse_special_case_notes = post_data.get(
+                "spouse_special_case_notes", ""
+            ).strip()
+
+    # Members parsing
+    member_count_raw = post_data.get("member_count", "0").strip()
+    try:
+        member_count = max(0, int(member_count_raw))
+    except ValueError:
+        member_count = 0
+        errors.append("عدد بطاقات الأفراد غير صالح.")
+
+    cleaned_members = []
+    member_namespaces = []
+    seen_national_ids = set()
+    for idx in range(member_count):
+        c_member, ns_member = _parse_member_card(
+            post_data, idx, errors, seen_national_ids
+        )
+        cleaned_members.append(c_member)
+        member_namespaces.append(ns_member)
+
+    cleaned_data = {
+        "head_full_name": head_full_name,
+        "head_gender": head_gender,
+        "marital_status": marital_status,
+        "mobile_1": mobile_1,
+        "mobile_2": mobile_2,
+        "family_size": family_size,
+        "housing_status": housing_status,
+        "head_is_injured": head_is_injured,
+        "head_injury_date": head_injury_date,
+        "head_is_special_case": head_is_special_case,
+        "head_special_case_type": head_special_case_type,
+        "head_special_case_notes": head_special_case_notes,
+        "spouse_national_id": spouse_national_id,
+        "spouse_full_name": spouse_full_name,
+        "spouse_is_injured": spouse_is_injured,
+        "spouse_injury_date": spouse_injury_date,
+        "spouse_is_martyr": spouse_is_martyr,
+        "spouse_martyrdom_date": spouse_martyrdom_date,
+        "spouse_is_special_case": spouse_is_special_case,
+        "spouse_special_case_type": spouse_special_case_type,
+        "spouse_special_case_notes": spouse_special_case_notes,
+        "members": cleaned_members,
+    }
+
+    source_ns = SimpleNamespace(
+        head_national_id=family.head_national_id,
+        head_full_name=head_full_name,
+        head_gender_id=head_gender.id if head_gender else None,
+        marital_status_id=marital_status.id if marital_status else None,
+        mobile_1=mobile_1,
+        mobile_2=mobile_2,
+        family_size=family_size if family_size is not None else family_size_raw,
+        housing_status_id=housing_status.id if housing_status else None,
+        head_is_injured=head_is_injured,
+        head_injury_date=head_injury_date,
+        head_is_special_case=head_is_special_case,
+        head_special_case_type_id=(
+            head_special_case_type.id if head_special_case_type else None
+        ),
+        head_special_case_notes=head_special_case_notes,
+        spouse_national_id=spouse_national_id,
+        spouse_full_name=spouse_full_name,
+        spouse_is_injured=spouse_is_injured,
+        spouse_injury_date=spouse_injury_date,
+        spouse_is_martyr=spouse_is_martyr,
+        spouse_martyrdom_date=spouse_martyrdom_date,
+        spouse_is_special_case=spouse_is_special_case,
+        spouse_special_case_type_id=(
+            spouse_special_case_type.id if spouse_special_case_type else None
+        ),
+        spouse_special_case_notes=spouse_special_case_notes,
+    )
+    form_state = {"source": source_ns, "members": member_namespaces}
+    return cleaned_data, errors, form_state
+
+
+@transaction.atomic
+def save_update_request(family, cleaned_data):
+    """Create or update staging UpdateRequest and UpdateRequestMember records atomically."""
+    members_data = cleaned_data.pop("members")
+    update_request, _ = UpdateRequest.objects.update_or_create(
+        family=family,
+        defaults={
+            **cleaned_data,
+            "status": UpdateRequest.Status.PENDING,
+        },
+    )
+    update_request.members.all().delete()
+    for member in members_data:
+        UpdateRequestMember.objects.create(update_request=update_request, **member)
+    return update_request

@@ -1,3 +1,4 @@
+from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.shortcuts import redirect, render
 
@@ -9,6 +10,7 @@ from .models import (
     SpecialCaseType,
     UpdateRequest,
 )
+from .services import parse_and_validate_review_submission, save_update_request
 from .validators import validate_mobile_last4, validate_national_id
 
 SPOUSE_LOGIN_ERROR = (
@@ -114,6 +116,23 @@ def review_view(request):
         status_label = "لم يقدم بعد"
 
     is_readonly = status_code == UpdateRequest.Status.APPROVED
+    errors = []
+
+    if request.method == "POST":
+        if is_readonly:
+            errors = ["لا يمكن تعديل الطلب بعد قبوله واعتماده."]
+        else:
+            cleaned_data, errors, form_state = parse_and_validate_review_submission(
+                request.POST, family
+            )
+            if not errors:
+                save_update_request(family, cleaned_data)
+                messages.success(
+                    request, "تم حفظ التعديلات وإرسال الطلب للمراجعة بنجاح."
+                )
+                return redirect("review")
+            source = form_state["source"]
+            members = form_state["members"]
 
     context = {
         "family": family,
@@ -122,9 +141,13 @@ def review_view(request):
         "status_code": status_code,
         "status_label": status_label,
         "is_readonly": is_readonly,
+        "errors": errors,
         "genders": Gender.objects.filter(is_active=True),
         "marital_statuses": MaritalStatus.objects.filter(is_active=True),
         "housing_statuses": HousingStatus.objects.filter(is_active=True),
         "special_case_types": SpecialCaseType.objects.filter(is_active=True),
     }
-    return render(request, "beneficiaries/review.html", context)
+    response = render(request, "beneficiaries/review.html", context)
+    if request.method == "POST" and is_readonly:
+        response.status_code = 403
+    return response

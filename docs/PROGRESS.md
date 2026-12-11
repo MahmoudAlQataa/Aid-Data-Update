@@ -6,7 +6,7 @@
 
 ## الحالة الحالية
 
-- **المرحلة الحالية:** جاهز لبدء `TASK-05` (تم إتمام `TASK-04`)
+- **المرحلة الحالية:** اكتملت مهام Phase 1 — MVP (`TASK-01` إلى `TASK-05`)
 - **نطاق التركيز:** Phase 1 — MVP (واجهتا المستفيد: تسجيل الدخول + مراجعة وتعديل البيانات)
 
 ---
@@ -58,3 +58,9 @@
 - **ما تم إنجازه:** إنشاء قالب الأساس العربي `base.html` وتحديث `login.html` ليمتد منه، وتنفيذ `review.html` و `review_view` في `beneficiaries/views.py` لعرض شارة الحالة (`لم يقدم بعد` / `قيد المراجعة` / `تم قبوله`)، وتعبئة الحقول من `UpdateRequest` أو `Family` مع إبقاء رقم هوية رب الأسرة للقراءة فقط، وتطبيق المنطق الشرطي في Vanilla JS (إخفاء الزوج، تحديد الشهيد للأرمل/ة، تعطيل الخيارات المتعارضة مع الشهيد، الحقول الفرعية، إضافة/حذف الأفراد ديناميكياً، ووضع القراءة فقط عند القبول)، وإضافة 4 اختبارات تغطي العرض والحالات.
 - **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 28 tests — OK).
 - **Commit:** `feat(beneficiaries): add RTL review page, conditional JS, and display tests (TASK-04)`
+
+### [TASK-05] — معالجة الحفظ والتحقق الخلفي (Backend Submit & Staging Save)
+- **التاريخ:** 2026-12-11
+- **ما تم إنجازه:** إنشاء `beneficiaries/services.py` للتحقق الخلفي الكامل من بيانات رب الأسرة والزوج والأفراد والحقول الشرطية وحفظ/تحديث `UpdateRequest` و `UpdateRequestMember` داخل `@transaction.atomic` دون المساس بـ `Family` و `FamilyMember`، وربط معالجة `POST` ورسائل النجاح في `beneficiaries/views.py` و `review.html` مع منع التعديل عند حالة `approved` (`403`)، وإضافة 8 اختبارات شاملة لحالات الفشل والنجاح.
+- **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 36 tests — OK).
+- **Commit:** `feat(beneficiaries): add server-side validation, staging save, and submit tests (TASK-05)`

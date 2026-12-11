@@ -127,6 +127,12 @@
     </div>
     {% endif %}
 
+    {% if messages %}
+        {% for message in messages %}
+        <div class="alert alert-success" role="status">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+
     {% if errors %}
     <div class="alert alert-error" role="alert">
         <ul style="margin: 0; padding-right: 1.25rem;">

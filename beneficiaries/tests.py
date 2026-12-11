@@ -470,3 +470,216 @@ class ReviewPageDisplayTests(TestCase):
         response = self.client.get(self.review_url)
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, "سكن معطل")
+
+
+class ReviewSubmitTests(TestCase):
+    """Comprehensive failure-first and success tests for /review/ POST submission."""
+
+    def setUp(self):
+        self.gender_male = Gender.objects.get(code="male")
+        self.gender_female = Gender.objects.get(code="female")
+        self.marital_married = MaritalStatus.objects.get(code="married")
+        self.marital_single = MaritalStatus.objects.get(code="single")
+        self.marital_widowed = MaritalStatus.objects.get(code="widowed")
+        self.housing_tent = HousingStatus.objects.get(code="tent")
+        self.housing_rented = HousingStatus.objects.get(code="rented")
+        self.special_disability = SpecialCaseType.objects.get(code="disability")
+
+        self.family = Family.objects.create(
+            head_national_id="100000001",
+            head_full_name="أحمد محمد حسن خليل",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0591000001",
+            family_size=4,
+            housing_status=self.housing_tent,
+            spouse_national_id="200000001",
+            spouse_full_name="فاطمة علي محمود",
+        )
+        FamilyMember.objects.create(
+            family=self.family,
+            national_id="300000001",
+            full_name="يوسف أحمد محمد",
+            is_child=True,
+            birth_date=date(2016, 5, 10),
+        )
+        self.review_url = reverse("review")
+        session = self.client.session
+        session[SESSION_FAMILY_KEY] = self.family.id
+        session.save()
+
+    def _base_payload(self, **overrides):
+        data = {
+            "head_full_name": "أحمد محمد حسن خليل",
+            "head_gender": str(self.gender_male.id),
+            "marital_status": str(self.marital_married.id),
+            "mobile_1": "0591000001",
+            "mobile_2": "",
+            "family_size": "4",
+            "housing_status": str(self.housing_tent.id),
+            "spouse_national_id": "200000001",
+            "spouse_full_name": "فاطمة علي محمود",
+            "member_count": "0",
+        }
+        data.update(overrides)
+        return data
+
+    def test_tc_f07_head_national_id_tampering_ignored(self):
+        payload = self._base_payload(head_national_id="999999999")
+        response = self.client.post(self.review_url, payload)
+        self.assertRedirects(response, self.review_url)
+        self.family.refresh_from_db()
+        self.assertEqual(self.family.head_national_id, "100000001")
+
+    def test_tc_f08_to_f11_required_mobile_size_and_inactive_lookup_fail(self):
+        inactive_housing = HousingStatus.objects.create(
+            code="disabled_h", name_ar="معطل", is_active=False
+        )
+        payload = self._base_payload(
+            head_full_name="",
+            mobile_1="0691000001",
+            mobile_2="12345",
+            family_size="0",
+            housing_status=str(inactive_housing.id),
+        )
+        response = self.client.post(self.review_url, payload)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(UpdateRequest.objects.filter(family=self.family).exists())
+
+    def test_tc_f12_to_f16_spouse_and_head_conditional_failures(self):
+        # Married without spouse fields + head_is_martyr + spouse martyr+injured
+        payload = self._base_payload(
+            head_is_martyr="on",
+            head_is_injured="on",
+            head_injury_date="",
+            head_is_special_case="on",
+            head_special_case_type="",
+            spouse_national_id="",
+            spouse_full_name="",
+            spouse_is_martyr="on",
+            spouse_is_injured="on",
+            spouse_martyrdom_date=(date.today() + timedelta(days=2)).isoformat(),
+        )
+        response = self.client.post(self.review_url, payload)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(UpdateRequest.objects.filter(family=self.family).exists())
+        self.assertContains(response, "خيار شهيد غير مدعوم لرب الأسرة")
+
+    def test_tc_f17_to_f22_member_validation_failures(self):
+        # Member 0: no status + bad national_id; Member 1: martyr + child > 15 + duplicate ID
+        payload = self._base_payload(
+            member_count="3",
+            member_0_full_name="",
+            member_0_national_id="123",
+            member_1_full_name="عضو ثاني",
+            member_1_national_id="300000010",
+            member_1_is_martyr="on",
+            member_1_is_child="on",
+            member_1_birth_date="2005-01-01",
+            member_1_martyrdom_date="2024-01-01",
+            member_2_full_name="عضو مكرر",
+            member_2_national_id="300000010",
+            member_2_is_orphan="on",
+            member_2_birth_date=(date.today() + timedelta(days=1)).isoformat(),
+        )
+        response = self.client.post(self.review_url, payload)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(UpdateRequest.objects.filter(family=self.family).exists())
+        self.assertContains(response, "عمر الطفل يجب أن يكون 15 سنة أو أقل")
+        self.assertContains(response, "مكرر داخل نفس الطلب")
+
+    def test_tc_f23_approved_request_cannot_be_modified(self):
+        UpdateRequest.objects.create(
+            family=self.family,
+            status=UpdateRequest.Status.APPROVED,
+            head_full_name=self.family.head_full_name,
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1=self.family.mobile_1,
+            family_size=4,
+            housing_status=self.housing_tent,
+        )
+        response = self.client.post(
+            self.review_url,
+            self._base_payload(head_full_name="محاولة تعديل"),
+        )
+        self.assertEqual(response.status_code, 403)
+        req = UpdateRequest.objects.get(family=self.family)
+        self.assertEqual(req.head_full_name, self.family.head_full_name)
+
+    def test_tc_s03_single_without_spouse_saves_pending(self):
+        payload = self._base_payload(
+            marital_status=str(self.marital_single.id),
+            spouse_national_id="",
+            spouse_full_name="",
+        )
+        response = self.client.post(self.review_url, payload)
+        self.assertRedirects(response, self.review_url)
+        req = UpdateRequest.objects.get(family=self.family)
+        self.assertEqual(req.status, UpdateRequest.Status.PENDING)
+        self.assertIsNone(req.spouse_national_id)
+
+    def test_tc_s04_widowed_martyr_spouse_saves(self):
+        payload = self._base_payload(
+            marital_status=str(self.marital_widowed.id),
+            spouse_is_martyr="on",
+            spouse_martyrdom_date="2023-11-05",
+        )
+        response = self.client.post(self.review_url, payload)
+        self.assertRedirects(response, self.review_url)
+        req = UpdateRequest.objects.get(family=self.family)
+        self.assertTrue(req.spouse_is_martyr)
+        self.assertEqual(req.spouse_martyrdom_date, date(2023, 11, 5))
+
+    def test_tc_s05_s06_s07_and_f24_staging_save_and_reedit_preserves_original(self):
+        # First save with combined member statuses
+        payload = self._base_payload(
+            head_full_name="أحمد المعدل أولاً",
+            family_size="5",
+            housing_status=str(self.housing_rented.id),
+            member_count="1",
+            member_0_full_name="مريم أحمد محمد",
+            member_0_national_id="300000002",
+            member_0_is_orphan="on",
+            member_0_is_child="on",
+            member_0_birth_date="2018-08-22",
+        )
+        res1 = self.client.post(self.review_url, payload, follow=True)
+        self.assertEqual(res1.status_code, 200)
+        self.assertContains(res1, "تم حفظ التعديلات وإرسال الطلب للمراجعة بنجاح")
+
+        req = UpdateRequest.objects.get(family=self.family)
+        self.assertEqual(req.status, UpdateRequest.Status.PENDING)
+        self.assertEqual(req.members.count(), 1)
+
+        # Re-edit while pending: add second member & update notes
+        payload2 = self._base_payload(
+            head_full_name="أحمد المعدل ثانياً",
+            family_size="6",
+            housing_status=str(self.housing_rented.id),
+            member_count="2",
+            member_0_full_name="مريم أحمد محمد",
+            member_0_national_id="300000002",
+            member_0_is_orphan="on",
+            member_0_is_child="on",
+            member_0_birth_date="2018-08-22",
+            member_1_full_name="كريم أحمد محمد",
+            member_1_national_id="300000003",
+            member_1_is_special_case="on",
+            member_1_special_case_type=str(self.special_disability.id),
+            member_1_special_case_notes="ملاحظة تجريبية",
+        )
+        res2 = self.client.post(self.review_url, payload2)
+        self.assertRedirects(res2, self.review_url)
+
+        req.refresh_from_db()
+        self.assertEqual(req.head_full_name, "أحمد المعدل ثانياً")
+        self.assertEqual(req.status, UpdateRequest.Status.PENDING)
+        self.assertEqual(req.members.count(), 2)
+
+        # TC-F24: Original Family and FamilyMember must remain completely unchanged
+        self.family.refresh_from_db()
+        self.assertEqual(self.family.head_full_name, "أحمد محمد حسن خليل")
+        self.assertEqual(self.family.family_size, 4)
+        self.assertEqual(self.family.members.count(), 1)
+        self.assertEqual(self.family.members.first().national_id, "300000001")
