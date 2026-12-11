@@ -374,3 +374,99 @@ class AuthFlowTests(TestCase):
         logout_response = self.client.post(self.logout_url)
         self.assertRedirects(logout_response, self.login_url)
         self.assertNotIn(SESSION_FAMILY_KEY, self.client.session)
+
+
+class ReviewPageDisplayTests(TestCase):
+    """Tests for /review/ rendering, pre-fill source, status badges, and read-only mode."""
+
+    def setUp(self):
+        self.gender_male = Gender.objects.get(code="male")
+        self.marital_married = MaritalStatus.objects.get(code="married")
+        self.housing_tent = HousingStatus.objects.get(code="tent")
+        self.housing_rented = HousingStatus.objects.get(code="rented")
+
+        self.family = Family.objects.create(
+            head_national_id="100000001",
+            head_full_name="أحمد محمد حسن خليل",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0591000001",
+            family_size=4,
+            housing_status=self.housing_tent,
+        )
+        FamilyMember.objects.create(
+            family=self.family,
+            national_id="300000001",
+            full_name="يوسف أحمد محمد",
+            is_child=True,
+        )
+        self.review_url = reverse("review")
+
+    def _login(self):
+        session = self.client.session
+        session[SESSION_FAMILY_KEY] = self.family.id
+        session.save()
+
+    def test_review_page_not_submitted_prefills_from_family(self):
+        self._login()
+        response = self.client.get(self.review_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "لم يقدم بعد")
+        self.assertContains(response, 'value="100000001" readonly')
+        self.assertContains(response, "أحمد محمد حسن خليل")
+        self.assertContains(response, "يوسف أحمد محمد")
+        self.assertContains(response, "حفظ وإرسال للمراجعة")
+
+    def test_review_page_pending_prefills_from_update_request(self):
+        req = UpdateRequest.objects.create(
+            family=self.family,
+            status=UpdateRequest.Status.PENDING,
+            head_full_name="أحمد المعدل",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0591000001",
+            family_size=6,
+            housing_status=self.housing_rented,
+        )
+        UpdateRequestMember.objects.create(
+            update_request=req,
+            national_id="300000099",
+            full_name="عضو معدل",
+            is_orphan=True,
+        )
+        self._login()
+        response = self.client.get(self.review_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "قيد المراجعة")
+        self.assertContains(response, "أحمد المعدل")
+        self.assertContains(response, "عضو معدل")
+        self.assertNotContains(response, "يوسف أحمد محمد")
+        self.assertContains(response, "حفظ وإرسال للمراجعة")
+
+    def test_review_page_approved_is_readonly(self):
+        UpdateRequest.objects.create(
+            family=self.family,
+            status=UpdateRequest.Status.APPROVED,
+            head_full_name=self.family.head_full_name,
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1=self.family.mobile_1,
+            family_size=4,
+            housing_status=self.housing_tent,
+        )
+        self._login()
+        response = self.client.get(self.review_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "تم قبوله")
+        self.assertContains(response, "تم قبول طلبك واعتماد البيانات")
+        self.assertNotContains(response, "حفظ وإرسال للمراجعة")
+        self.assertNotContains(response, "إضافة فرد")
+
+    def test_inactive_lookup_not_rendered(self):
+        HousingStatus.objects.create(
+            code="inactive_test", name_ar="سكن معطل", is_active=False
+        )
+        self._login()
+        response = self.client.get(self.review_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "سكن معطل")

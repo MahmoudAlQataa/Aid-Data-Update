@@ -1,8 +1,14 @@
 from django.core.exceptions import ValidationError
-from django.http import HttpResponse
 from django.shortcuts import redirect, render
 
-from .models import Family
+from .models import (
+    Family,
+    Gender,
+    HousingStatus,
+    MaritalStatus,
+    SpecialCaseType,
+    UpdateRequest,
+)
 from .validators import validate_mobile_last4, validate_national_id
 
 SPOUSE_LOGIN_ERROR = (
@@ -60,20 +66,65 @@ def logout_view(request):
 
 
 def review_view(request):
-    """Protected beneficiary review endpoint (placeholder until TASK-04 UI)."""
+    """Display the beneficiary review and edit page pre-filled from UpdateRequest or Family."""
     family_id = request.session.get(SESSION_FAMILY_KEY)
     if not family_id:
         return redirect("login")
 
-    family = Family.objects.filter(id=family_id).first()
+    family = (
+        Family.objects.select_related(
+            "head_gender",
+            "marital_status",
+            "housing_status",
+            "head_special_case_type",
+            "spouse_special_case_type",
+        )
+        .filter(id=family_id)
+        .first()
+    )
     if family is None:
         request.session.flush()
         return redirect("login")
 
-    return HttpResponse(
-        f'<html lang="ar" dir="rtl"><body>'
-        f"<h1>مرحباً {family.head_full_name}</h1>"
-        f'<form method="post" action="/logout/">'
-        f'<button type="submit">تسجيل الخروج</button>'
-        f"</form></body></html>"
+    update_request = (
+        UpdateRequest.objects.select_related(
+            "head_gender",
+            "marital_status",
+            "housing_status",
+            "head_special_case_type",
+            "spouse_special_case_type",
+        )
+        .filter(family=family)
+        .first()
     )
+
+    if update_request is not None:
+        source = update_request
+        members = list(
+            update_request.members.select_related("special_case_type").order_by("id")
+        )
+        status_code = update_request.status
+        status_label = update_request.get_status_display()
+    else:
+        source = family
+        members = list(
+            family.members.select_related("special_case_type").order_by("id")
+        )
+        status_code = "not_submitted"
+        status_label = "لم يقدم بعد"
+
+    is_readonly = status_code == UpdateRequest.Status.APPROVED
+
+    context = {
+        "family": family,
+        "source": source,
+        "members": members,
+        "status_code": status_code,
+        "status_label": status_label,
+        "is_readonly": is_readonly,
+        "genders": Gender.objects.filter(is_active=True),
+        "marital_statuses": MaritalStatus.objects.filter(is_active=True),
+        "housing_statuses": HousingStatus.objects.filter(is_active=True),
+        "special_case_types": SpecialCaseType.objects.filter(is_active=True),
+    }
+    return render(request, "beneficiaries/review.html", context)

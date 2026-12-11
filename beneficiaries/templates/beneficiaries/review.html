@@ -1,0 +1,583 @@
+{% extends "beneficiaries/base.html" %}
+
+{% block title %}مراجعة وتعديل بيانات الأسرة - نظام تحديث بيانات كشف الإغاثة{% endblock %}
+
+{% block extra_head %}
+<style>
+    .top-bar {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+    }
+    .top-bar h1 {
+        margin: 0;
+        font-size: 1.35rem;
+    }
+    .header-actions {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+    .badge {
+        display: inline-block;
+        padding: 0.35rem 0.85rem;
+        border-radius: 9999px;
+        font-size: 0.88rem;
+        font-weight: 700;
+    }
+    .badge-not_submitted {
+        background-color: #e5e7eb;
+        color: #374151;
+    }
+    .badge-pending {
+        background-color: var(--warning-bg);
+        color: var(--warning-text);
+        border: 1px solid var(--warning-border);
+    }
+    .badge-approved {
+        background-color: var(--success-bg);
+        color: var(--success-text);
+        border: 1px solid var(--success-border);
+    }
+    .section-title {
+        font-size: 1.1rem;
+        margin: 0 0 1rem;
+        padding-bottom: 0.5rem;
+        border-bottom: 1px solid #e5e7eb;
+    }
+    .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 1rem;
+    }
+    .checkbox-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1.25rem;
+        margin-top: 1rem;
+    }
+    .checkbox-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        font-weight: 600;
+        cursor: pointer;
+        margin-bottom: 0;
+    }
+    .checkbox-label input[type="checkbox"] {
+        width: auto;
+        transform: scale(1.15);
+    }
+    .conditional-box {
+        margin-top: 1rem;
+        padding: 1rem;
+        background-color: #f9fafb;
+        border: 1px solid #e5e7eb;
+        border-radius: 0.5rem;
+    }
+    .member-card {
+        border: 1px solid #d1d5db;
+        border-radius: 0.65rem;
+        padding: 1rem;
+        margin-bottom: 1rem;
+        background-color: #fcfcfd;
+    }
+    .member-card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 0.85rem;
+    }
+    .member-card-title {
+        font-weight: 700;
+        color: #1f2937;
+    }
+    .submit-bar {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: 1.5rem;
+    }
+    .submit-btn {
+        padding: 0.8rem 2rem;
+        font-size: 1.05rem;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container">
+    <header class="card top-bar">
+        <div>
+            <h1>مراجعة وتعديل بيانات الأسرة</h1>
+        </div>
+        <div class="header-actions">
+            <span class="badge badge-{{ status_code }}" id="request-status-badge">{{ status_label }}</span>
+            <form method="post" action="{% url 'logout' %}" style="margin: 0;">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-secondary">تسجيل الخروج</button>
+            </form>
+        </div>
+    </header>
+
+    {% if is_readonly %}
+    <div class="alert alert-info" role="status">
+        تم قبول طلبك واعتماد البيانات. جميع الحقول معروضة للقراءة فقط، وفي حال الحاجة لأي تعديل يرجى التواصل مع المسؤول.
+    </div>
+    {% endif %}
+
+    {% if errors %}
+    <div class="alert alert-error" role="alert">
+        <ul style="margin: 0; padding-right: 1.25rem;">
+            {% for err in errors %}
+            <li>{{ err }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
+    <form method="post" action="{% url 'review' %}" id="review-form" novalidate>
+        {% csrf_token %}
+
+        <section class="card">
+            <h2 class="section-title">بيانات رب الأسرة</h2>
+            <div class="grid">
+                <div>
+                    <label for="head_national_id">رقم هوية رب الأسرة</label>
+                    <input type="text" id="head_national_id" value="{{ family.head_national_id }}" readonly>
+                </div>
+                <div>
+                    <label for="head_full_name">اسم رب الأسرة رباعي *</label>
+                    <input type="text" id="head_full_name" name="head_full_name" value="{{ source.head_full_name }}" required {% if is_readonly %}disabled{% endif %}>
+                </div>
+                <div>
+                    <label for="head_gender">الجنس *</label>
+                    <select id="head_gender" name="head_gender" required {% if is_readonly %}disabled{% endif %}>
+                        {% for g in genders %}
+                        <option value="{{ g.id }}" data-code="{{ g.code }}" {% if source.head_gender_id == g.id %}selected{% endif %}>{{ g.name_ar }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="marital_status">الحالة الاجتماعية *</label>
+                    <select id="marital_status" name="marital_status" required {% if is_readonly %}disabled{% endif %}>
+                        {% for m in marital_statuses %}
+                        <option value="{{ m.id }}" data-code="{{ m.code }}" {% if source.marital_status_id == m.id %}selected{% endif %}>{{ m.name_ar }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="mobile_1">رقم الجوال 1 *</label>
+                    <input type="text" id="mobile_1" name="mobile_1" value="{{ source.mobile_1 }}" maxlength="10" required {% if is_readonly %}disabled{% endif %}>
+                </div>
+                <div>
+                    <label for="mobile_2">رقم الجوال 2 (اختياري)</label>
+                    <input type="text" id="mobile_2" name="mobile_2" value="{{ source.mobile_2|default_if_none:'' }}" maxlength="10" {% if is_readonly %}disabled{% endif %}>
+                </div>
+                <div>
+                    <label for="family_size">عدد الأفراد *</label>
+                    <input type="number" id="family_size" name="family_size" value="{{ source.family_size }}" min="1" required {% if is_readonly %}disabled{% endif %}>
+                </div>
+                <div>
+                    <label for="housing_status">وضع السكن *</label>
+                    <select id="housing_status" name="housing_status" required {% if is_readonly %}disabled{% endif %}>
+                        {% for h in housing_statuses %}
+                        <option value="{{ h.id }}" data-code="{{ h.code }}" {% if source.housing_status_id == h.id %}selected{% endif %}>{{ h.name_ar }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="checkbox-row">
+                <label class="checkbox-label">
+                    <input type="checkbox" id="head_is_injured" name="head_is_injured" {% if source.head_is_injured %}checked{% endif %} {% if is_readonly %}disabled{% endif %}>
+                    جريح
+                </label>
+                <label class="checkbox-label">
+                    <input type="checkbox" id="head_is_special_case" name="head_is_special_case" {% if source.head_is_special_case %}checked{% endif %} {% if is_readonly %}disabled{% endif %}>
+                    حالة خاصة
+                </label>
+            </div>
+
+            <div id="head_injury_box" class="conditional-box {% if not source.head_is_injured %}hidden{% endif %}">
+                <label for="head_injury_date">تاريخ إصابة رب الأسرة *</label>
+                <input type="date" id="head_injury_date" name="head_injury_date" value="{{ source.head_injury_date|date:'Y-m-d' }}" {% if is_readonly %}disabled{% endif %}>
+            </div>
+
+            <div id="head_special_box" class="conditional-box {% if not source.head_is_special_case %}hidden{% endif %}">
+                <div class="grid">
+                    <div>
+                        <label for="head_special_case_type">نوع الحالة الخاصة لرب الأسرة *</label>
+                        <select id="head_special_case_type" name="head_special_case_type" {% if is_readonly %}disabled{% endif %}>
+                            <option value="">-- اختر نوع الحالة --</option>
+                            {% for s in special_case_types %}
+                            <option value="{{ s.id }}" {% if source.head_special_case_type_id == s.id %}selected{% endif %}>{{ s.name_ar }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label for="head_special_case_notes">وصف الحالة / ملاحظات (اختياري)</label>
+                        <textarea id="head_special_case_notes" name="head_special_case_notes" rows="2" {% if is_readonly %}disabled{% endif %}>{{ source.head_special_case_notes }}</textarea>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="card" id="spouse-section">
+            <h2 class="section-title">بيانات الزوج / الزوجة</h2>
+            <div class="grid">
+                <div>
+                    <label for="spouse_national_id">رقم هوية الزوج/الزوجة (9 أرقام) *</label>
+                    <input type="text" id="spouse_national_id" name="spouse_national_id" value="{{ source.spouse_national_id|default_if_none:'' }}" maxlength="9" {% if is_readonly %}disabled{% endif %}>
+                </div>
+                <div>
+                    <label for="spouse_full_name">اسم الزوج/الزوجة *</label>
+                    <input type="text" id="spouse_full_name" name="spouse_full_name" value="{{ source.spouse_full_name }}" {% if is_readonly %}disabled{% endif %}>
+                </div>
+            </div>
+
+            <div class="checkbox-row">
+                <label class="checkbox-label">
+                    <input type="checkbox" id="spouse_is_injured" name="spouse_is_injured" {% if source.spouse_is_injured %}checked{% endif %} {% if is_readonly %}disabled{% endif %}>
+                    جريح
+                </label>
+                <label class="checkbox-label">
+                    <input type="checkbox" id="spouse_is_martyr" name="spouse_is_martyr" {% if source.spouse_is_martyr %}checked{% endif %} {% if is_readonly %}disabled{% endif %}>
+                    شهيد
+                </label>
+                <label class="checkbox-label">
+                    <input type="checkbox" id="spouse_is_special_case" name="spouse_is_special_case" {% if source.spouse_is_special_case %}checked{% endif %} {% if is_readonly %}disabled{% endif %}>
+                    حالة خاصة
+                </label>
+            </div>
+
+            <div id="spouse_injury_box" class="conditional-box {% if not source.spouse_is_injured %}hidden{% endif %}">
+                <label for="spouse_injury_date">تاريخ إصابة الزوج/الزوجة *</label>
+                <input type="date" id="spouse_injury_date" name="spouse_injury_date" value="{{ source.spouse_injury_date|date:'Y-m-d' }}" {% if is_readonly %}disabled{% endif %}>
+            </div>
+
+            <div id="spouse_martyr_box" class="conditional-box {% if not source.spouse_is_martyr %}hidden{% endif %}">
+                <label for="spouse_martyrdom_date">تاريخ استشهاد الزوج/الزوجة *</label>
+                <input type="date" id="spouse_martyrdom_date" name="spouse_martyrdom_date" value="{{ source.spouse_martyrdom_date|date:'Y-m-d' }}" {% if is_readonly %}disabled{% endif %}>
+            </div>
+
+            <div id="spouse_special_box" class="conditional-box {% if not source.spouse_is_special_case %}hidden{% endif %}">
+                <div class="grid">
+                    <div>
+                        <label for="spouse_special_case_type">نوع الحالة الخاصة للزوج/الزوجة *</label>
+                        <select id="spouse_special_case_type" name="spouse_special_case_type" {% if is_readonly %}disabled{% endif %}>
+                            <option value="">-- اختر نوع الحالة --</option>
+                            {% for s in special_case_types %}
+                            <option value="{{ s.id }}" {% if source.spouse_special_case_type_id == s.id %}selected{% endif %}>{{ s.name_ar }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label for="spouse_special_case_notes">وصف الحالة / ملاحظات (اختياري)</label>
+                        <textarea id="spouse_special_case_notes" name="spouse_special_case_notes" rows="2" {% if is_readonly %}disabled{% endif %}>{{ source.spouse_special_case_notes }}</textarea>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="card">
+            <div class="member-card-header">
+                <h2 class="section-title" style="margin: 0; border: none; padding: 0;">أفراد الأسرة ذوو الحالات</h2>
+                {% if not is_readonly %}
+                <button type="button" class="btn btn-primary" id="add-member-btn">+ إضافة فرد</button>
+                {% endif %}
+            </div>
+
+            <input type="hidden" name="member_count" id="member_count" value="{{ members|length }}">
+
+            <div id="members-container">
+                {% for member in members %}
+                <div class="member-card" data-member-card>
+                    <div class="member-card-header">
+                        <span class="member-card-title">فرد #<span class="member-number">{{ forloop.counter }}</span></span>
+                        {% if not is_readonly %}
+                        <button type="button" class="btn btn-danger remove-member-btn">حذف</button>
+                        {% endif %}
+                    </div>
+                    <div class="grid">
+                        <div>
+                            <label>اسم الفرد *</label>
+                            <input type="text" data-name="full_name" name="member_{{ forloop.counter0 }}_full_name" value="{{ member.full_name }}" required {% if is_readonly %}disabled{% endif %}>
+                        </div>
+                        <div>
+                            <label>رقم الهوية (9 أرقام) *</label>
+                            <input type="text" data-name="national_id" name="member_{{ forloop.counter0 }}_national_id" value="{{ member.national_id }}" maxlength="9" required {% if is_readonly %}disabled{% endif %}>
+                        </div>
+                    </div>
+
+                    <div class="checkbox-row">
+                        <label class="checkbox-label">
+                            <input type="checkbox" data-name="is_orphan" name="member_{{ forloop.counter0 }}_is_orphan" {% if member.is_orphan %}checked{% endif %} {% if is_readonly %}disabled{% endif %}>
+                            يتيم
+                        </label>
+                        <label class="checkbox-label">
+                            <input type="checkbox" data-name="is_child" name="member_{{ forloop.counter0 }}_is_child" {% if member.is_child %}checked{% endif %} {% if is_readonly %}disabled{% endif %}>
+                            طفل (≤ 15 سنة)
+                        </label>
+                        <label class="checkbox-label">
+                            <input type="checkbox" data-name="is_injured" name="member_{{ forloop.counter0 }}_is_injured" {% if member.is_injured %}checked{% endif %} {% if is_readonly %}disabled{% endif %}>
+                            جريح
+                        </label>
+                        <label class="checkbox-label">
+                            <input type="checkbox" data-name="is_special_case" name="member_{{ forloop.counter0 }}_is_special_case" {% if member.is_special_case %}checked{% endif %} {% if is_readonly %}disabled{% endif %}>
+                            حالة خاصة
+                        </label>
+                        <label class="checkbox-label">
+                            <input type="checkbox" data-name="is_martyr" name="member_{{ forloop.counter0 }}_is_martyr" {% if member.is_martyr %}checked{% endif %} {% if is_readonly %}disabled{% endif %}>
+                            شهيد
+                        </label>
+                    </div>
+
+                    <div class="conditional-box {% if not member.is_orphan and not member.is_child %}hidden{% endif %}" data-box="birth">
+                        <label>تاريخ الميلاد *</label>
+                        <input type="date" data-name="birth_date" name="member_{{ forloop.counter0 }}_birth_date" value="{{ member.birth_date|date:'Y-m-d' }}" {% if is_readonly %}disabled{% endif %}>
+                    </div>
+                    <div class="conditional-box {% if not member.is_injured %}hidden{% endif %}" data-box="injury">
+                        <label>تاريخ الإصابة *</label>
+                        <input type="date" data-name="injury_date" name="member_{{ forloop.counter0 }}_injury_date" value="{{ member.injury_date|date:'Y-m-d' }}" {% if is_readonly %}disabled{% endif %}>
+                    </div>
+                    <div class="conditional-box {% if not member.is_martyr %}hidden{% endif %}" data-box="martyr">
+                        <label>تاريخ الاستشهاد *</label>
+                        <input type="date" data-name="martyrdom_date" name="member_{{ forloop.counter0 }}_martyrdom_date" value="{{ member.martyrdom_date|date:'Y-m-d' }}" {% if is_readonly %}disabled{% endif %}>
+                    </div>
+                    <div class="conditional-box {% if not member.is_special_case %}hidden{% endif %}" data-box="special">
+                        <div class="grid">
+                            <div>
+                                <label>نوع الحالة الخاصة *</label>
+                                <select data-name="special_case_type" name="member_{{ forloop.counter0 }}_special_case_type" {% if is_readonly %}disabled{% endif %}>
+                                    <option value="">-- اختر نوع الحالة --</option>
+                                    {% for s in special_case_types %}
+                                    <option value="{{ s.id }}" {% if member.special_case_type_id == s.id %}selected{% endif %}>{{ s.name_ar }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div>
+                                <label>وصف الحالة / ملاحظات (اختياري)</label>
+                                <textarea data-name="special_case_notes" name="member_{{ forloop.counter0 }}_special_case_notes" rows="2" {% if is_readonly %}disabled{% endif %}>{{ member.special_case_notes }}</textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+
+        {% if not is_readonly %}
+        <div class="submit-bar">
+            <button type="submit" class="btn btn-primary submit-btn">حفظ وإرسال للمراجعة</button>
+        </div>
+        {% endif %}
+    </form>
+</div>
+
+<template id="member-card-template">
+    <div class="member-card" data-member-card>
+        <div class="member-card-header">
+            <span class="member-card-title">فرد #<span class="member-number"></span></span>
+            <button type="button" class="btn btn-danger remove-member-btn">حذف</button>
+        </div>
+        <div class="grid">
+            <div>
+                <label>اسم الفرد *</label>
+                <input type="text" data-name="full_name" required>
+            </div>
+            <div>
+                <label>رقم الهوية (9 أرقام) *</label>
+                <input type="text" data-name="national_id" maxlength="9" required>
+            </div>
+        </div>
+        <div class="checkbox-row">
+            <label class="checkbox-label"><input type="checkbox" data-name="is_orphan"> يتيم</label>
+            <label class="checkbox-label"><input type="checkbox" data-name="is_child"> طفل (≤ 15 سنة)</label>
+            <label class="checkbox-label"><input type="checkbox" data-name="is_injured"> جريح</label>
+            <label class="checkbox-label"><input type="checkbox" data-name="is_special_case"> حالة خاصة</label>
+            <label class="checkbox-label"><input type="checkbox" data-name="is_martyr"> شهيد</label>
+        </div>
+        <div class="conditional-box hidden" data-box="birth">
+            <label>تاريخ الميلاد *</label>
+            <input type="date" data-name="birth_date">
+        </div>
+        <div class="conditional-box hidden" data-box="injury">
+            <label>تاريخ الإصابة *</label>
+            <input type="date" data-name="injury_date">
+        </div>
+        <div class="conditional-box hidden" data-box="martyr">
+            <label>تاريخ الاستشهاد *</label>
+            <input type="date" data-name="martyrdom_date">
+        </div>
+        <div class="conditional-box hidden" data-box="special">
+            <div class="grid">
+                <div>
+                    <label>نوع الحالة الخاصة *</label>
+                    <select data-name="special_case_type">
+                        <option value="">-- اختر نوع الحالة --</option>
+                        {% for s in special_case_types %}
+                        <option value="{{ s.id }}">{{ s.name_ar }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label>وصف الحالة / ملاحظات (اختياري)</label>
+                    <textarea data-name="special_case_notes" rows="2"></textarea>
+                </div>
+            </div>
+        </div>
+    </div>
+</template>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const isReadonly = {{ is_readonly|yesno:"true,false" }};
+
+    function toggleBox(box, show) {
+        if (!box) return;
+        box.classList.toggle("hidden", !show);
+    }
+
+    // Head conditional boxes
+    const headInjured = document.getElementById("head_is_injured");
+    const headInjuryBox = document.getElementById("head_injury_box");
+    const headSpecial = document.getElementById("head_is_special_case");
+    const headSpecialBox = document.getElementById("head_special_box");
+
+    function syncHeadBoxes() {
+        toggleBox(headInjuryBox, headInjured.checked);
+        toggleBox(headSpecialBox, headSpecial.checked);
+    }
+
+    // Spouse conditional boxes & marital status logic
+    const maritalSelect = document.getElementById("marital_status");
+    const spouseSection = document.getElementById("spouse-section");
+    const spouseInjured = document.getElementById("spouse_is_injured");
+    const spouseMartyr = document.getElementById("spouse_is_martyr");
+    const spouseSpecial = document.getElementById("spouse_is_special_case");
+    const spouseInjuryBox = document.getElementById("spouse_injury_box");
+    const spouseMartyrBox = document.getElementById("spouse_martyr_box");
+    const spouseSpecialBox = document.getElementById("spouse_special_box");
+
+    function syncSpouseCases() {
+        if (spouseMartyr.checked) {
+            spouseInjured.checked = false;
+            spouseSpecial.checked = false;
+            if (!isReadonly) {
+                spouseInjured.disabled = true;
+                spouseSpecial.disabled = true;
+            }
+        } else if (!isReadonly) {
+            spouseInjured.disabled = false;
+            spouseSpecial.disabled = false;
+        }
+        toggleBox(spouseInjuryBox, spouseInjured.checked);
+        toggleBox(spouseMartyrBox, spouseMartyr.checked);
+        toggleBox(spouseSpecialBox, spouseSpecial.checked);
+    }
+
+    function syncMaritalStatus(autoCheckWidowed) {
+        const selectedOption = maritalSelect.options[maritalSelect.selectedIndex];
+        const code = selectedOption ? selectedOption.getAttribute("data-code") : "";
+        const hideSpouse = code === "single" || code === "divorced";
+        toggleBox(spouseSection, !hideSpouse);
+
+        if (code === "widowed" && autoCheckWidowed && !isReadonly) {
+            spouseMartyr.checked = true;
+        }
+        syncSpouseCases();
+    }
+
+    // Member card logic
+    const membersContainer = document.getElementById("members-container");
+    const memberCountInput = document.getElementById("member_count");
+    const addMemberBtn = document.getElementById("add-member-btn");
+    const template = document.getElementById("member-card-template");
+
+    function syncMemberCard(card) {
+        const orphanCb = card.querySelector('[data-name="is_orphan"]');
+        const childCb = card.querySelector('[data-name="is_child"]');
+        const injuredCb = card.querySelector('[data-name="is_injured"]');
+        const specialCb = card.querySelector('[data-name="is_special_case"]');
+        const martyrCb = card.querySelector('[data-name="is_martyr"]');
+
+        if (martyrCb.checked) {
+            orphanCb.checked = false;
+            childCb.checked = false;
+            injuredCb.checked = false;
+            specialCb.checked = false;
+            if (!isReadonly) {
+                orphanCb.disabled = true;
+                childCb.disabled = true;
+                injuredCb.disabled = true;
+                specialCb.disabled = true;
+            }
+        } else if (!isReadonly) {
+            orphanCb.disabled = false;
+            childCb.disabled = false;
+            injuredCb.disabled = false;
+            specialCb.disabled = false;
+        }
+
+        toggleBox(card.querySelector('[data-box="birth"]'), orphanCb.checked || childCb.checked);
+        toggleBox(card.querySelector('[data-box="injury"]'), injuredCb.checked);
+        toggleBox(card.querySelector('[data-box="martyr"]'), martyrCb.checked);
+        toggleBox(card.querySelector('[data-box="special"]'), specialCb.checked);
+    }
+
+    function reindexMemberCards() {
+        const cards = membersContainer.querySelectorAll("[data-member-card]");
+        memberCountInput.value = cards.length;
+        cards.forEach((card, index) => {
+            card.querySelector(".member-number").textContent = index + 1;
+            card.querySelectorAll("[data-name]").forEach((el) => {
+                el.name = `member_${index}_${el.getAttribute("data-name")}`;
+            });
+        });
+    }
+
+    function bindMemberCard(card) {
+        card.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+            cb.addEventListener("change", () => syncMemberCard(card));
+        });
+        const removeBtn = card.querySelector(".remove-member-btn");
+        if (removeBtn) {
+            removeBtn.addEventListener("click", () => {
+                card.remove();
+                reindexMemberCards();
+            });
+        }
+        syncMemberCard(card);
+    }
+
+    if (!isReadonly) {
+        headInjured.addEventListener("change", syncHeadBoxes);
+        headSpecial.addEventListener("change", syncHeadBoxes);
+        maritalSelect.addEventListener("change", () => syncMaritalStatus(true));
+        spouseInjured.addEventListener("change", syncSpouseCases);
+        spouseMartyr.addEventListener("change", syncSpouseCases);
+        spouseSpecial.addEventListener("change", syncSpouseCases);
+
+        if (addMemberBtn) {
+            addMemberBtn.addEventListener("click", () => {
+                const fragment = template.content.cloneNode(true);
+                const newCard = fragment.querySelector("[data-member-card]");
+                membersContainer.appendChild(newCard);
+                bindMemberCard(newCard);
+                reindexMemberCards();
+            });
+        }
+    }
+
+    // Initialize existing state on page load
+    syncHeadBoxes();
+    syncMaritalStatus(false);
+    membersContainer.querySelectorAll("[data-member-card]").forEach(bindMemberCard);
+    reindexMemberCards();
+})();
+</script>
+{% endblock %}
