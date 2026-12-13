@@ -207,8 +207,25 @@
             </div>
 
             <div id="head_injury_box" class="conditional-box {% if not source.head_is_injured %}hidden{% endif %}">
-                <label for="head_injury_date">تاريخ إصابة رب الأسرة *</label>
-                <input type="date" id="head_injury_date" name="head_injury_date" value="{{ source.head_injury_date|date:'Y-m-d' }}" {% if is_readonly %}disabled{% endif %}>
+                <div class="grid">
+                    <div>
+                        <label for="head_injury_date">تاريخ إصابة رب الأسرة *</label>
+                        <input type="date" id="head_injury_date" name="head_injury_date" value="{{ source.head_injury_date|date:'Y-m-d' }}" {% if is_readonly %}disabled{% endif %}>
+                    </div>
+                    <div>
+                        <label for="head_injury_type">نوع إصابة رب الأسرة *</label>
+                        <select id="head_injury_type" name="head_injury_type" {% if is_readonly %}disabled{% endif %}>
+                            <option value="">-- اختر نوع الإصابة --</option>
+                            {% for inj in injury_types %}
+                            <option value="{{ inj.id }}" {% if source.head_injury_type_id == inj.id %}selected{% endif %}>{{ inj.name_ar }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label for="head_injury_notes">وصف الإصابة / ملاحظات (اختياري)</label>
+                        <textarea id="head_injury_notes" name="head_injury_notes" rows="2" {% if is_readonly %}disabled{% endif %}>{{ source.head_injury_notes }}</textarea>
+                    </div>
+                </div>
             </div>
 
             <div id="head_special_box" class="conditional-box {% if not source.head_is_special_case %}hidden{% endif %}">
@@ -259,8 +276,25 @@
             </div>
 
             <div id="spouse_injury_box" class="conditional-box {% if not source.spouse_is_injured %}hidden{% endif %}">
-                <label for="spouse_injury_date">تاريخ إصابة الزوج/الزوجة *</label>
-                <input type="date" id="spouse_injury_date" name="spouse_injury_date" value="{{ source.spouse_injury_date|date:'Y-m-d' }}" {% if is_readonly %}disabled{% endif %}>
+                <div class="grid">
+                    <div>
+                        <label for="spouse_injury_date">تاريخ إصابة الزوج/الزوجة *</label>
+                        <input type="date" id="spouse_injury_date" name="spouse_injury_date" value="{{ source.spouse_injury_date|date:'Y-m-d' }}" {% if is_readonly %}disabled{% endif %}>
+                    </div>
+                    <div>
+                        <label for="spouse_injury_type">نوع إصابة الزوج/الزوجة *</label>
+                        <select id="spouse_injury_type" name="spouse_injury_type" {% if is_readonly %}disabled{% endif %}>
+                            <option value="">-- اختر نوع الإصابة --</option>
+                            {% for inj in injury_types %}
+                            <option value="{{ inj.id }}" {% if source.spouse_injury_type_id == inj.id %}selected{% endif %}>{{ inj.name_ar }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label for="spouse_injury_notes">وصف الإصابة / ملاحظات (اختياري)</label>
+                        <textarea id="spouse_injury_notes" name="spouse_injury_notes" rows="2" {% if is_readonly %}disabled{% endif %}>{{ source.spouse_injury_notes }}</textarea>
+                    </div>
+                </div>
             </div>
 
             <div id="spouse_martyr_box" class="conditional-box {% if not source.spouse_is_martyr %}hidden{% endif %}">
@@ -345,8 +379,25 @@
                         <input type="date" data-name="birth_date" name="member_{{ forloop.counter0 }}_birth_date" value="{{ member.birth_date|date:'Y-m-d' }}" {% if is_readonly %}disabled{% endif %}>
                     </div>
                     <div class="conditional-box {% if not member.is_injured %}hidden{% endif %}" data-box="injury">
-                        <label>تاريخ الإصابة *</label>
-                        <input type="date" data-name="injury_date" name="member_{{ forloop.counter0 }}_injury_date" value="{{ member.injury_date|date:'Y-m-d' }}" {% if is_readonly %}disabled{% endif %}>
+                        <div class="grid">
+                            <div>
+                                <label>تاريخ الإصابة *</label>
+                                <input type="date" data-name="injury_date" name="member_{{ forloop.counter0 }}_injury_date" value="{{ member.injury_date|date:'Y-m-d' }}" {% if is_readonly %}disabled{% endif %}>
+                            </div>
+                            <div>
+                                <label>نوع الإصابة *</label>
+                                <select data-name="injury_type" name="member_{{ forloop.counter0 }}_injury_type" {% if is_readonly %}disabled{% endif %}>
+                                    <option value="">-- اختر نوع الإصابة --</option>
+                                    {% for inj in injury_types %}
+                                    <option value="{{ inj.id }}" {% if member.injury_type_id == inj.id %}selected{% endif %}>{{ inj.name_ar }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div>
+                                <label>وصف الإصابة / ملاحظات (اختياري)</label>
+                                <textarea data-name="injury_notes" name="member_{{ forloop.counter0 }}_injury_notes" rows="2" {% if is_readonly %}disabled{% endif %}>{{ member.injury_notes }}</textarea>
+                            </div>
+                        </div>
                     </div>
                     <div class="conditional-box {% if not member.is_martyr %}hidden{% endif %}" data-box="martyr">
                         <label>تاريخ الاستشهاد *</label>
@@ -410,8 +461,25 @@
             <input type="date" data-name="birth_date">
         </div>
         <div class="conditional-box hidden" data-box="injury">
-            <label>تاريخ الإصابة *</label>
-            <input type="date" data-name="injury_date">
+            <div class="grid">
+                <div>
+                    <label>تاريخ الإصابة *</label>
+                    <input type="date" data-name="injury_date">
+                </div>
+                <div>
+                    <label>نوع الإصابة *</label>
+                    <select data-name="injury_type">
+                        <option value="">-- اختر نوع الإصابة --</option>
+                        {% for inj in injury_types %}
+                        <option value="{{ inj.id }}">{{ inj.name_ar }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label>وصف الإصابة / ملاحظات (اختياري)</label>
+                    <textarea data-name="injury_notes" rows="2"></textarea>
+                </div>
+            </div>
         </div>
         <div class="conditional-box hidden" data-box="martyr">
             <label>تاريخ الاستشهاد *</label>

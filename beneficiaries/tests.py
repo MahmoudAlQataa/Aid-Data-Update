@@ -14,6 +14,7 @@ from .models import (
     FamilyMember,
     Gender,
     HousingStatus,
+    InjuryType,
     MaritalStatus,
     SpecialCaseType,
     UpdateRequest,
@@ -607,7 +608,68 @@ class ReviewSubmitTests(TestCase):
         req = UpdateRequest.objects.get(family=self.family)
         self.assertEqual(req.head_full_name, self.family.head_full_name)
 
-    def test_tc_s03_single_without_spouse_saves_pending(self):
+    def test_tc_f11_f14_f25_injured_without_injury_type_fails(self):
+        injury_amputation = InjuryType.objects.get(code="amputation")
+
+        # Head injured without injury_type -> fails
+        payload1 = self._base_payload(
+            head_is_injured="on",
+            head_injury_date="2024-01-10",
+            head_injury_type="",
+        )
+        res1 = self.client.post(self.review_url, payload1)
+        self.assertEqual(res1.status_code, 200)
+        self.assertContains(res1, "حقل نوع إصابة رب الأسرة إجباري.")
+
+        # Member injured without injury_type -> fails
+        payload2 = self._base_payload(
+            member_count="1",
+            member_0_full_name="علي أحمد",
+            member_0_national_id="300000099",
+            member_0_is_injured="on",
+            member_0_injury_date="2024-01-10",
+            member_0_injury_type="",
+        )
+        res2 = self.client.post(self.review_url, payload2)
+        self.assertEqual(res2.status_code, 200)
+        self.assertContains(res2, "نوع الإصابة إجباري")
+
+    def test_tc_s10_injured_with_type_and_notes_saves_successfully(self):
+        injury_amputation = InjuryType.objects.get(code="amputation")
+        injury_burns = InjuryType.objects.get(code="burns")
+
+        payload = self._base_payload(
+            head_is_injured="on",
+            head_injury_date="2024-01-10",
+            head_injury_type=str(injury_amputation.id),
+            head_injury_notes="ملاحظة إصابة رب الأسرة",
+            spouse_is_injured="on",
+            spouse_injury_date="2024-02-15",
+            spouse_injury_type=str(injury_burns.id),
+            spouse_injury_notes="ملاحظة إصابة الزوجة",
+            member_count="1",
+            member_0_full_name="علي أحمد",
+            member_0_national_id="300000099",
+            member_0_is_injured="on",
+            member_0_injury_date="2024-03-20",
+            member_0_injury_type=str(injury_amputation.id),
+            member_0_injury_notes="ملاحظة إصابة الفرد",
+        )
+        response = self.client.post(self.review_url, payload)
+        self.assertRedirects(response, self.review_url)
+
+        req = UpdateRequest.objects.get(family=self.family)
+        self.assertTrue(req.head_is_injured)
+        self.assertEqual(req.head_injury_type, injury_amputation)
+        self.assertEqual(req.head_injury_notes, "ملاحظة إصابة رب الأسرة")
+        self.assertTrue(req.spouse_is_injured)
+        self.assertEqual(req.spouse_injury_type, injury_burns)
+        self.assertEqual(req.spouse_injury_notes, "ملاحظة إصابة الزوجة")
+
+        member = req.members.get(national_id="300000099")
+        self.assertTrue(member.is_injured)
+        self.assertEqual(member.injury_type, injury_amputation)
+        self.assertEqual(member.injury_notes, "ملاحظة إصابة الفرد")
         payload = self._base_payload(
             marital_status=str(self.marital_single.id),
             spouse_national_id="",

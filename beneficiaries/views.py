@@ -6,6 +6,7 @@ from .models import (
     Family,
     Gender,
     HousingStatus,
+    InjuryType,
     MaritalStatus,
     SpecialCaseType,
     UpdateRequest,
@@ -78,7 +79,9 @@ def review_view(request):
             "head_gender",
             "marital_status",
             "housing_status",
+            "head_injury_type",
             "head_special_case_type",
+            "spouse_injury_type",
             "spouse_special_case_type",
         )
         .filter(id=family_id)
@@ -93,7 +96,9 @@ def review_view(request):
             "head_gender",
             "marital_status",
             "housing_status",
+            "head_injury_type",
             "head_special_case_type",
+            "spouse_injury_type",
             "spouse_special_case_type",
         )
         .filter(family=family)
@@ -103,14 +108,18 @@ def review_view(request):
     if update_request is not None:
         source = update_request
         members = list(
-            update_request.members.select_related("special_case_type").order_by("id")
+            update_request.members.select_related(
+                "injury_type", "special_case_type"
+            ).order_by("id")
         )
         status_code = update_request.status
         status_label = update_request.get_status_display()
     else:
         source = family
         members = list(
-            family.members.select_related("special_case_type").order_by("id")
+            family.members.select_related(
+                "injury_type", "special_case_type"
+            ).order_by("id")
         )
         status_code = "not_submitted"
         status_label = "لم يقدم بعد"
@@ -146,6 +155,7 @@ def review_view(request):
         "marital_statuses": MaritalStatus.objects.filter(is_active=True),
         "housing_statuses": HousingStatus.objects.filter(is_active=True),
         "special_case_types": SpecialCaseType.objects.filter(is_active=True),
+        "injury_types": InjuryType.objects.filter(is_active=True),
     }
     response = render(request, "beneficiaries/review.html", context)
     if request.method == "POST" and is_readonly:

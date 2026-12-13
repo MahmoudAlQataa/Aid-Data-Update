@@ -12,7 +12,7 @@
    - جداول البيانات الأصلية (`Family`, `FamilyMember`) تمثل الكشف المعتمد ولا يُسمح بتعديلها من واجهة المستفيد.
    - جداول طلبات التعديل (`UpdateRequest`, `UpdateRequestMember`) تحفظ مسودة/طلب رب الأسرة بحالة `قيد المراجعة` حتى يراجعه المسؤول مستقبلاً.
 2. **ديناميكية القوائم المنسدلة (Lookup Tables):**
-   - جميع القوائم المنسدلة (`الجنس`، `الحالة الاجتماعية`، `وضع السكن`، `نوع الحالة الخاصة`) مخزنة في جداول مرجعية، ليتمكن الأدمن مستقبلاً من إضافة أو تعديل أو تعطيل الخيارات دون تغيير الكود.
+   - جميع القوائم المنسدلة (`الجنس`، `الحالة الاجتماعية`، `وضع السكن`، `نوع الحالة الخاصة`، `نوع الإصابة`) مخزنة في جداول مرجعية، ليتمكن الأدمن مستقبلاً من إضافة أو تعديل أو تعطيل الخيارات دون تغيير الكود.
 3. **بطاقة الفرد الموحدة (Unified Member Model):**
    - كل فرد (أو الزوج/رب الأسرة) يحمل حقول `Boolean` للحالات المطبقة عليه مع حقول التواريخ/النوع المرتبطة بها، مما يمنع تكرار السجل لنفس الشخص عند اجتماع أكثر من حالة.
 
@@ -20,18 +20,19 @@
 
 ## 2. الجداول المرجعية للقوائم المنسدلة (Lookup Tables)
 
-تشترك الجداول المرجعية الأربعة في البنية التالية:
+تشترك الجداول المرجعية الخمسة في البنية التالية:
 - `id`: Integer (PK)
 - `name_ar`: CharField(100, unique=True) — النص المعروض للمستخدم
 - `code`: CharField(50, unique=True) — معرّف ثابت برمجياً للحالات الشرطية (مثل `married`, `widowed`, `single`, `divorced`)
 - `is_active`: BooleanField(default=True) — للتحكم في الظهور دون حذف تاريخي
 - `sort_order`: PositiveSmallIntegerField(default=0)
 
-### الجداول الأربعة وقيمها الابتدائية (Seed Data):
+### الجداول الخمسة وقيمها الابتدائية (Seed Data):
 1. **`Gender` (الجنس):** `ذكر` (`male`)، `أنثى` (`female`)
 2. **`MaritalStatus` (الحالة الاجتماعية):** `متزوج/ة` (`married`)، `عازب/ة` (`single`)، `أرمل/ة` (`widowed`)، `مطلق/ة` (`divorced`)
 3. **`HousingStatus` (وضع السكن):** `خيمة` (`tent`)، `نازح في منزل` (`displaced_home`)، `منزل متضرر بشدة` (`severely_damaged`)، `منزل متضرر جزئياً` (`partially_damaged`)، `منزل سليم` (`intact_home`)، `مستأجر` (`rented`)
 4. **`SpecialCaseType` (نوع الحالة الخاصة):** `مريض القلب` (`heart_disease`)، `ذوي إعاقة` (`disability`)، `كبار سن` (`elderly`)، `كفيف` (`blind`)
+5. **`InjuryType` (نوع الإصابة):** `بتر` (`amputation`)، `شلل` (`paralysis`)، `حروق` (`burns`)، `كسور / شظايا` (`fractures_shrapnel`)، `إعاقة حركية` (`mobility_impairment`)، `أخرى` (`other`)
 
 ---
 
@@ -51,6 +52,8 @@
 | `housing_status` | FK(`HousingStatus`) | Protect | وضع السكن |
 | `head_is_injured` | BooleanField | Default=False | هل رب الأسرة جريح |
 | `head_injury_date` | DateField | Null, Blank | تاريخ إصابة رب الأسرة |
+| `head_injury_type` | FK(`InjuryType`) | Null, Blank, Protect | نوع إصابة رب الأسرة |
+| `head_injury_notes` | TextField | Blank | وصف الإصابة/ملاحظات (اختياري) |
 | `head_is_special_case` | BooleanField | Default=False | هل رب الأسرة حالة خاصة |
 | `head_special_case_type` | FK(`SpecialCaseType`) | Null, Blank, Protect | نوع الحالة الخاصة لرب الأسرة |
 | `head_special_case_notes` | TextField | Blank | وصف الحالة/ملاحظات (اختياري) |
@@ -58,6 +61,8 @@
 | `spouse_full_name` | CharField(150) | Blank | اسم الزوج/الزوجة |
 | `spouse_is_injured` | BooleanField | Default=False | هل الزوج جريح |
 | `spouse_injury_date` | DateField | Null, Blank | تاريخ إصابة الزوج |
+| `spouse_injury_type` | FK(`InjuryType`) | Null, Blank, Protect | نوع إصابة الزوج |
+| `spouse_injury_notes` | TextField | Blank | وصف الإصابة/ملاحظات للزوج (اختياري) |
 | `spouse_is_martyr` | BooleanField | Default=False | هل الزوج شهيد |
 | `spouse_martyrdom_date` | DateField | Null, Blank | تاريخ استشهاد الزوج |
 | `spouse_is_special_case` | BooleanField | Default=False | هل الزوج حالة خاصة |
@@ -78,6 +83,8 @@
 | `birth_date` | DateField | Null, Blank | تاريخ الميلاد (إجباري لليتيم أو الطفل) |
 | `is_injured` | BooleanField | Default=False | جريح |
 | `injury_date` | DateField | Null, Blank | تاريخ الإصابة |
+| `injury_type` | FK(`InjuryType`) | Null, Blank, Protect | نوع الإصابة |
+| `injury_notes` | TextField | Blank | وصف الإصابة/ملاحظات (اختياري) |
 | `is_martyr` | BooleanField | Default=False | شهيد (حصري) |
 | `martyrdom_date` | DateField | Null, Blank | تاريخ الاستشهاد |
 | `is_special_case` | BooleanField | Default=False | حالة خاصة |
@@ -106,7 +113,7 @@
 ## 5. العلاقة بين الجداول
 
 ```text
-Lookup Tables (Gender, MaritalStatus, HousingStatus, SpecialCaseType)
+Lookup Tables (Gender, MaritalStatus, HousingStatus, SpecialCaseType, InjuryType)
         ▲
         │ (FK Protect)
    ┌────┴─────────────────┐

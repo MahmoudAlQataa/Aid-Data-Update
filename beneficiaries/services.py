@@ -7,6 +7,7 @@ from django.db import transaction
 from .models import (
     Gender,
     HousingStatus,
+    InjuryType,
     MaritalStatus,
     SpecialCaseType,
     UpdateRequest,
@@ -99,10 +100,20 @@ def _parse_member_card(post_data, index, errors, seen_national_ids):
                 errors.append(f"{label}: {exc.message}")
 
     injury_date = None
+    injury_type = None
+    injury_notes = ""
     if is_injured:
         injury_date = _parse_date(
             post_data.get(f"{prefix}injury_date"), f"{label} - تاريخ الإصابة", errors
         )
+        injury_type = _parse_active_lookup(
+            InjuryType,
+            post_data.get(f"{prefix}injury_type"),
+            f"{label} - نوع الإصابة",
+            required=True,
+            errors=errors,
+        )
+        injury_notes = post_data.get(f"{prefix}injury_notes", "").strip()
 
     martyrdom_date = None
     if is_martyr:
@@ -132,6 +143,8 @@ def _parse_member_card(post_data, index, errors, seen_national_ids):
         "birth_date": birth_date,
         "is_injured": is_injured,
         "injury_date": injury_date,
+        "injury_type": injury_type,
+        "injury_notes": injury_notes,
         "is_martyr": is_martyr,
         "martyrdom_date": martyrdom_date,
         "is_special_case": is_special_case,
@@ -140,6 +153,7 @@ def _parse_member_card(post_data, index, errors, seen_national_ids):
     }
     member_ns = SimpleNamespace(
         **cleaned_member,
+        injury_type_id=injury_type.id if injury_type else None,
         special_case_type_id=special_case_type.id if special_case_type else None,
     )
     return cleaned_member, member_ns
@@ -205,10 +219,20 @@ def parse_and_validate_review_submission(post_data, family):
 
     head_is_injured = bool(post_data.get("head_is_injured"))
     head_injury_date = None
+    head_injury_type = None
+    head_injury_notes = ""
     if head_is_injured:
         head_injury_date = _parse_date(
             post_data.get("head_injury_date"), "تاريخ إصابة رب الأسرة", errors
         )
+        head_injury_type = _parse_active_lookup(
+            InjuryType,
+            post_data.get("head_injury_type"),
+            "نوع إصابة رب الأسرة",
+            required=True,
+            errors=errors,
+        )
+        head_injury_notes = post_data.get("head_injury_notes", "").strip()
 
     head_is_special_case = bool(post_data.get("head_is_special_case"))
     head_special_case_type = None
@@ -231,6 +255,8 @@ def parse_and_validate_review_submission(post_data, family):
     spouse_full_name = ""
     spouse_is_injured = False
     spouse_injury_date = None
+    spouse_injury_type = None
+    spouse_injury_notes = ""
     spouse_is_martyr = False
     spouse_martyrdom_date = None
     spouse_is_special_case = False
@@ -265,6 +291,14 @@ def parse_and_validate_review_submission(post_data, family):
             spouse_injury_date = _parse_date(
                 post_data.get("spouse_injury_date"), "تاريخ إصابة الزوج/الزوجة", errors
             )
+            spouse_injury_type = _parse_active_lookup(
+                InjuryType,
+                post_data.get("spouse_injury_type"),
+                "نوع إصابة الزوج/الزوجة",
+                required=True,
+                errors=errors,
+            )
+            spouse_injury_notes = post_data.get("spouse_injury_notes", "").strip()
         if spouse_is_martyr:
             spouse_martyrdom_date = _parse_date(
                 post_data.get("spouse_martyrdom_date"),
@@ -311,6 +345,8 @@ def parse_and_validate_review_submission(post_data, family):
         "housing_status": housing_status,
         "head_is_injured": head_is_injured,
         "head_injury_date": head_injury_date,
+        "head_injury_type": head_injury_type,
+        "head_injury_notes": head_injury_notes,
         "head_is_special_case": head_is_special_case,
         "head_special_case_type": head_special_case_type,
         "head_special_case_notes": head_special_case_notes,
@@ -318,6 +354,8 @@ def parse_and_validate_review_submission(post_data, family):
         "spouse_full_name": spouse_full_name,
         "spouse_is_injured": spouse_is_injured,
         "spouse_injury_date": spouse_injury_date,
+        "spouse_injury_type": spouse_injury_type,
+        "spouse_injury_notes": spouse_injury_notes,
         "spouse_is_martyr": spouse_is_martyr,
         "spouse_martyrdom_date": spouse_martyrdom_date,
         "spouse_is_special_case": spouse_is_special_case,
@@ -337,6 +375,8 @@ def parse_and_validate_review_submission(post_data, family):
         housing_status_id=housing_status.id if housing_status else None,
         head_is_injured=head_is_injured,
         head_injury_date=head_injury_date,
+        head_injury_type_id=head_injury_type.id if head_injury_type else None,
+        head_injury_notes=head_injury_notes,
         head_is_special_case=head_is_special_case,
         head_special_case_type_id=(
             head_special_case_type.id if head_special_case_type else None
@@ -346,6 +386,10 @@ def parse_and_validate_review_submission(post_data, family):
         spouse_full_name=spouse_full_name,
         spouse_is_injured=spouse_is_injured,
         spouse_injury_date=spouse_injury_date,
+        spouse_injury_type_id=(
+            spouse_injury_type.id if spouse_injury_type else None
+        ),
+        spouse_injury_notes=spouse_injury_notes,
         spouse_is_martyr=spouse_is_martyr,
         spouse_martyrdom_date=spouse_martyrdom_date,
         spouse_is_special_case=spouse_is_special_case,

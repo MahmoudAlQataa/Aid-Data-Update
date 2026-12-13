@@ -6,8 +6,8 @@
 
 ## الحالة الحالية
 
-- **المرحلة الحالية:** اكتملت مهام Phase 1 — MVP (`TASK-01` إلى `TASK-05`)
-- **نطاق التركيز:** Phase 1 — MVP (واجهتا المستفيد: تسجيل الدخول + مراجعة وتعديل البيانات)
+- **المرحلة الحالية:** اكتملت مهام Phase 1 — MVP (`TASK-01` إلى `TASK-06`)
+- **نطاق التركيز:** Phase 1 — MVP + إضافة "نوع الإصابة" وملاحظاتها (رب الأسرة، الزوج، الأفراد)
 
 ---
 
@@ -36,31 +36,54 @@
 ```
 
 ### [TASK-01] — إنشاء تطبيق `beneficiaries` والنماذج والجداول المرجعية
+
 - **التاريخ:** 2026-12-11
 - **ما تم إنجازه:** إنشاء تطبيق `beneficiaries` وتسجيله في `config/settings.py`، وبناء النماذج (`Gender`, `MaritalStatus`, `HousingStatus`, `SpecialCaseType`, `Family`, `FamilyMember`, `UpdateRequest`, `UpdateRequestMember`) مع Data Migration (`0002_seed_lookups.py`) لتعبئة القيم الابتدائية للجداول المرجعية، وكتابة 9 اختبارات وحدة تغطي حالات الفشل والنجاح.
 - **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 9 tests — OK).
 - **Commit:** `feat(beneficiaries): implement models, lookup seed migration, and tests (TASK-01)`
 
 ### [TASK-02] — أمر تهيئة بيانات تجريبية (`seed_demo_data`)
+
 - **التاريخ:** 2026-12-11
 - **ما تم إنجازه:** إنشاء أمر الإدارة `seed_demo_data` في `beneficiaries/management/commands/seed_demo_data.py` لإضافة 5 أسر تجريبية بحالات متنوعة (متزوج مع أطفال وأيتام وجريح، أرملة بزوج شهيد، عازب جريح/حالة خاصة، مطلقة بطلب `قيد المراجعة`، متزوج بطلب `تم قبوله`) بشكل idempotent، مع إضافة اختباري فشل ونجاح في `beneficiaries/tests.py`.
 - **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 11 tests — OK)، وتشغيل `manage.py seed_demo_data` مرتين بنجاح.
 - **Commit:** `feat(beneficiaries): add idempotent seed_demo_data command and tests (TASK-02)`
 
 ### [TASK-03] — قواعد التحقق ومنطق الجلسة والدخول
+
 - **التاريخ:** 2026-12-11
 - **ما تم إنجازه:** إنشاء `beneficiaries/validators.py` (التحقق من الهوية 9 أرقام، الجوال `05xxxxxxxx`، آخر 4 أرقام، عدم قبول تواريخ مستقبلية، عمر الطفل ≤ 15 سنة)، وتنفيذ واجهة الدخول (`/` و `/login/`) ومنطق الجلسة وكشف رقم هوية الزوج ومسار `/logout/` ومسار `/review/` المحمي مؤقتاً، مع ربط المسارات في `config/urls.py` وإضافة 13 اختبار وحدة وتكامل.
 - **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 24 tests — OK).
 - **Commit:** `feat(beneficiaries): add validators, login/logout views, and auth tests (TASK-03)`
 
 ### [TASK-04] — واجهة مراجعة وتعديل البيانات (RTL) والحقول الشرطية
+
 - **التاريخ:** 2026-12-11
 - **ما تم إنجازه:** إنشاء قالب الأساس العربي `base.html` وتحديث `login.html` ليمتد منه، وتنفيذ `review.html` و `review_view` في `beneficiaries/views.py` لعرض شارة الحالة (`لم يقدم بعد` / `قيد المراجعة` / `تم قبوله`)، وتعبئة الحقول من `UpdateRequest` أو `Family` مع إبقاء رقم هوية رب الأسرة للقراءة فقط، وتطبيق المنطق الشرطي في Vanilla JS (إخفاء الزوج، تحديد الشهيد للأرمل/ة، تعطيل الخيارات المتعارضة مع الشهيد، الحقول الفرعية، إضافة/حذف الأفراد ديناميكياً، ووضع القراءة فقط عند القبول)، وإضافة 4 اختبارات تغطي العرض والحالات.
 - **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 28 tests — OK).
 - **Commit:** `feat(beneficiaries): add RTL review page, conditional JS, and display tests (TASK-04)`
 
 ### [TASK-05] — معالجة الحفظ والتحقق الخلفي (Backend Submit & Staging Save)
+
 - **التاريخ:** 2026-12-11
 - **ما تم إنجازه:** إنشاء `beneficiaries/services.py` للتحقق الخلفي الكامل من بيانات رب الأسرة والزوج والأفراد والحقول الشرطية وحفظ/تحديث `UpdateRequest` و `UpdateRequestMember` داخل `@transaction.atomic` دون المساس بـ `Family` و `FamilyMember`، وربط معالجة `POST` ورسائل النجاح في `beneficiaries/views.py` و `review.html` مع منع التعديل عند حالة `approved` (`403`)، وإضافة 8 اختبارات شاملة لحالات الفشل والنجاح.
 - **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 36 tests — OK).
 - **Commit:** `feat(beneficiaries): add server-side validation, staging save, and submit tests (TASK-05)`
+
+### [TASK-06] — إضافة حقل وقائمة مرجعية لـ "نوع الإصابة" وملاحظاتها (TASK-06)
+
+- **التاريخ:** 2026-12-13
+- **ما تم إنجازه:** إضافة جدول القائمة المرجعية `InjuryType` مع ترحيل البيانات الابتدائية (`بتر`، `شلل`، `حروق`، `كسور / شظايا`، `إعاقة حركية`، `أخرى`)، وإضافة حقول `head_injury_type`/`head_injury_notes` و `spouse_injury_type`/`spouse_injury_notes` و `injury_type`/`injury_notes` إلى `Family` و `UpdateRequest` و `FamilyMember` و `UpdateRequestMember` عبر الترحيلات `0003` و `0004`، وتحديث أمر `seed_demo_data` والتحقق الخلفي في `services.py` وقالب `review.html` وقوائم الأفراد الموحدة مع إضافة اختبارات الوحدة والتكامل.
+- **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 37 tests — OK).
+- **Commit:** `feat(beneficiaries): add InjuryType lookup, notes, staging support, and tests (TASK-06)`
+
+---
+
+## نقاط التوقف والمزامنة (Checkpoints & Sync)
+
+### [CHECKPOINT] — رفع وحفظ كود المرحلة الأولى (Phase 1 MVP) على GitHub
+
+- **التاريخ:** 2026-12-13
+- **ما تم إنجازه:** ربط المشروع بمستودع GitHub البعيد على الفرع `main` ورفع كافة التزامات المرحلة الأولى (`TASK-01` إلى `TASK-05`) لتكون نقطة مرجعية أساسية (Breakpoint) وسجل تاريخي قبل البدء بأي إضافات أو الانتقال للمرحلة الثانية.
+- **المستودع:** [https://github.com/MahmoudAlQataa/Aid-Data-Update](https://github.com/MahmoudAlQataa/Aid-Data-Update)
+- **الحالة:** `origin/main` متطابق مع الفرع المحلي بالكامل.

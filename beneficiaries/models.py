@@ -49,6 +49,14 @@ class SpecialCaseType(BaseLookup):
         verbose_name_plural = "أنواع الحالات الخاصة"
 
 
+class InjuryType(BaseLookup):
+    """Lookup table for injury types."""
+
+    class Meta(BaseLookup.Meta):
+        verbose_name = "نوع الإصابة"
+        verbose_name_plural = "أنواع الإصابات"
+
+
 class BaseFamilyData(models.Model):
     """Shared fields between approved Family records and staging UpdateRequest records."""
 
@@ -68,6 +76,14 @@ class BaseFamilyData(models.Model):
 
     head_is_injured = models.BooleanField(default=False)
     head_injury_date = models.DateField(null=True, blank=True)
+    head_injury_type = models.ForeignKey(
+        InjuryType,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    head_injury_notes = models.TextField(blank=True)
     head_is_special_case = models.BooleanField(default=False)
     head_special_case_type = models.ForeignKey(
         SpecialCaseType,
@@ -84,6 +100,14 @@ class BaseFamilyData(models.Model):
     spouse_full_name = models.CharField(max_length=150, blank=True)
     spouse_is_injured = models.BooleanField(default=False)
     spouse_injury_date = models.DateField(null=True, blank=True)
+    spouse_injury_type = models.ForeignKey(
+        InjuryType,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    spouse_injury_notes = models.TextField(blank=True)
     spouse_is_martyr = models.BooleanField(default=False)
     spouse_martyrdom_date = models.DateField(null=True, blank=True)
     spouse_is_special_case = models.BooleanField(default=False)
@@ -149,6 +173,14 @@ class BaseMemberData(models.Model):
     birth_date = models.DateField(null=True, blank=True)
     is_injured = models.BooleanField(default=False)
     injury_date = models.DateField(null=True, blank=True)
+    injury_type = models.ForeignKey(
+        InjuryType,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    injury_notes = models.TextField(blank=True)
     is_martyr = models.BooleanField(default=False)
     martyrdom_date = models.DateField(null=True, blank=True)
     is_special_case = models.BooleanField(default=False)

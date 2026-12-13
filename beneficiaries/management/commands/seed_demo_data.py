@@ -8,6 +8,7 @@ from beneficiaries.models import (
     FamilyMember,
     Gender,
     HousingStatus,
+    InjuryType,
     MaritalStatus,
     SpecialCaseType,
     UpdateRequest,
@@ -35,11 +36,14 @@ class Command(BaseCommand):
             disability = SpecialCaseType.objects.get(code="disability")
             elderly = SpecialCaseType.objects.get(code="elderly")
             heart_disease = SpecialCaseType.objects.get(code="heart_disease")
+            fractures_shrapnel = InjuryType.objects.get(code="fractures_shrapnel")
+            mobility_impairment = InjuryType.objects.get(code="mobility_impairment")
         except (
             Gender.DoesNotExist,
             MaritalStatus.DoesNotExist,
             HousingStatus.DoesNotExist,
             SpecialCaseType.DoesNotExist,
+            InjuryType.DoesNotExist,
         ) as exc:
             raise CommandError(
                 "الجداول المرجعية غير مكتملة. يرجى تشغيل `manage.py migrate` أولاً."
@@ -85,6 +89,8 @@ class Command(BaseCommand):
                             "full_name": "عمر أحمد محمد",
                             "is_injured": True,
                             "injury_date": date(2024, 1, 15),
+                            "injury_type": fractures_shrapnel,
+                            "injury_notes": "إصابة بشظايا في الساق",
                         },
                     },
                 ],
@@ -138,6 +144,8 @@ class Command(BaseCommand):
                     "housing_status": partially_damaged,
                     "head_is_injured": True,
                     "head_injury_date": date(2024, 2, 20),
+                    "head_injury_type": mobility_impairment,
+                    "head_injury_notes": "إصابة في الفقرات القطنية",
                     "head_is_special_case": True,
                     "head_special_case_type": disability,
                     "head_special_case_notes": "إعاقة حركية جزئية نتيجة الإصابة",
