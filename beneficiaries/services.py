@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from .models import (
+    Family,
     Gender,
     HousingStatus,
     InjuryType,
@@ -159,9 +160,28 @@ def _parse_member_card(post_data, index, errors, seen_national_ids):
     return cleaned_member, member_ns
 
 
-def parse_and_validate_review_submission(post_data, family):
-    """Validate full review form submission and return (cleaned_data, errors, form_state)."""
+def _parse_and_validate_family_base(
+    post_data, validate_head_nid=False, exclude_family_id=None
+):
+    """Validate base family + head + spouse fields and return (cleaned_data, errors, family_size_raw)."""
     errors = []
+
+    head_national_id = None
+    if validate_head_nid:
+        head_national_id = post_data.get("head_national_id", "").strip()
+        if not head_national_id:
+            errors.append("حقل رقم هوية رب الأسرة إجباري.")
+        else:
+            try:
+                validate_national_id(head_national_id)
+            except ValidationError as exc:
+                errors.append(f"رقم هوية رب الأسرة: {exc.message}")
+            else:
+                dup_qs = Family.objects.filter(head_national_id=head_national_id)
+                if exclude_family_id is not None:
+                    dup_qs = dup_qs.exclude(id=exclude_family_id)
+                if dup_qs.exists():
+                    errors.append("رقم هوية رب الأسرة مسجل بالفعل لأسرة أخرى.")
 
     if post_data.get("head_is_martyr"):
         errors.append("خيار شهيد غير مدعوم لرب الأسرة.")
@@ -317,24 +337,6 @@ def parse_and_validate_review_submission(post_data, family):
                 "spouse_special_case_notes", ""
             ).strip()
 
-    # Members parsing
-    member_count_raw = post_data.get("member_count", "0").strip()
-    try:
-        member_count = max(0, int(member_count_raw))
-    except ValueError:
-        member_count = 0
-        errors.append("عدد بطاقات الأفراد غير صالح.")
-
-    cleaned_members = []
-    member_namespaces = []
-    seen_national_ids = set()
-    for idx in range(member_count):
-        c_member, ns_member = _parse_member_card(
-            post_data, idx, errors, seen_national_ids
-        )
-        cleaned_members.append(c_member)
-        member_namespaces.append(ns_member)
-
     cleaned_data = {
         "head_full_name": head_full_name,
         "head_gender": head_gender,
@@ -361,42 +363,100 @@ def parse_and_validate_review_submission(post_data, family):
         "spouse_is_special_case": spouse_is_special_case,
         "spouse_special_case_type": spouse_special_case_type,
         "spouse_special_case_notes": spouse_special_case_notes,
-        "members": cleaned_members,
     }
+    if validate_head_nid:
+        cleaned_data["head_national_id"] = head_national_id
+    return cleaned_data, errors, family_size_raw
+
+
+def parse_and_validate_admin_family(post_data, family=None):
+    """Validate admin create/edit payload for Family and return (cleaned_data, errors)."""
+    exclude_id = family.id if family is not None else None
+    cleaned_data, errors, _ = _parse_and_validate_family_base(
+        post_data, validate_head_nid=True, exclude_family_id=exclude_id
+    )
+    return cleaned_data, errors
+
+
+@transaction.atomic
+def save_admin_family(cleaned_data, family=None):
+    """Create or update an original Family record without altering UpdateRequest status."""
+    if family is None:
+        return Family.objects.create(**cleaned_data)
+    for field, value in cleaned_data.items():
+        setattr(family, field, value)
+    family.save()
+    return family
+
+
+def parse_and_validate_review_submission(post_data, family):
+    """Validate full review form submission and return (cleaned_data, errors, form_state)."""
+    cleaned_data, errors, family_size_raw = _parse_and_validate_family_base(
+        post_data, validate_head_nid=False
+    )
+
+    # Members parsing
+    member_count_raw = post_data.get("member_count", "0").strip()
+    try:
+        member_count = max(0, int(member_count_raw))
+    except ValueError:
+        member_count = 0
+        errors.append("عدد بطاقات الأفراد غير صالح.")
+
+    cleaned_members = []
+    member_namespaces = []
+    seen_national_ids = set()
+    for idx in range(member_count):
+        c_member, ns_member = _parse_member_card(
+            post_data, idx, errors, seen_national_ids
+        )
+        cleaned_members.append(c_member)
+        member_namespaces.append(ns_member)
+
+    cleaned_data["members"] = cleaned_members
+
+    head_gender = cleaned_data["head_gender"]
+    marital_status = cleaned_data["marital_status"]
+    housing_status = cleaned_data["housing_status"]
+    head_injury_type = cleaned_data["head_injury_type"]
+    head_special_case_type = cleaned_data["head_special_case_type"]
+    spouse_injury_type = cleaned_data["spouse_injury_type"]
+    spouse_special_case_type = cleaned_data["spouse_special_case_type"]
+    family_size = cleaned_data["family_size"]
 
     source_ns = SimpleNamespace(
         head_national_id=family.head_national_id,
-        head_full_name=head_full_name,
+        head_full_name=cleaned_data["head_full_name"],
         head_gender_id=head_gender.id if head_gender else None,
         marital_status_id=marital_status.id if marital_status else None,
-        mobile_1=mobile_1,
-        mobile_2=mobile_2,
+        mobile_1=cleaned_data["mobile_1"],
+        mobile_2=cleaned_data["mobile_2"],
         family_size=family_size if family_size is not None else family_size_raw,
         housing_status_id=housing_status.id if housing_status else None,
-        head_is_injured=head_is_injured,
-        head_injury_date=head_injury_date,
+        head_is_injured=cleaned_data["head_is_injured"],
+        head_injury_date=cleaned_data["head_injury_date"],
         head_injury_type_id=head_injury_type.id if head_injury_type else None,
-        head_injury_notes=head_injury_notes,
-        head_is_special_case=head_is_special_case,
+        head_injury_notes=cleaned_data["head_injury_notes"],
+        head_is_special_case=cleaned_data["head_is_special_case"],
         head_special_case_type_id=(
             head_special_case_type.id if head_special_case_type else None
         ),
-        head_special_case_notes=head_special_case_notes,
-        spouse_national_id=spouse_national_id,
-        spouse_full_name=spouse_full_name,
-        spouse_is_injured=spouse_is_injured,
-        spouse_injury_date=spouse_injury_date,
+        head_special_case_notes=cleaned_data["head_special_case_notes"],
+        spouse_national_id=cleaned_data["spouse_national_id"],
+        spouse_full_name=cleaned_data["spouse_full_name"],
+        spouse_is_injured=cleaned_data["spouse_is_injured"],
+        spouse_injury_date=cleaned_data["spouse_injury_date"],
         spouse_injury_type_id=(
             spouse_injury_type.id if spouse_injury_type else None
         ),
-        spouse_injury_notes=spouse_injury_notes,
-        spouse_is_martyr=spouse_is_martyr,
-        spouse_martyrdom_date=spouse_martyrdom_date,
-        spouse_is_special_case=spouse_is_special_case,
+        spouse_injury_notes=cleaned_data["spouse_injury_notes"],
+        spouse_is_martyr=cleaned_data["spouse_is_martyr"],
+        spouse_martyrdom_date=cleaned_data["spouse_martyrdom_date"],
+        spouse_is_special_case=cleaned_data["spouse_is_special_case"],
         spouse_special_case_type_id=(
             spouse_special_case_type.id if spouse_special_case_type else None
         ),
-        spouse_special_case_notes=spouse_special_case_notes,
+        spouse_special_case_notes=cleaned_data["spouse_special_case_notes"],
     )
     form_state = {"source": source_ns, "members": member_namespaces}
     return cleaned_data, errors, form_state

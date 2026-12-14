@@ -1097,3 +1097,220 @@ class DashboardTableFilterSearchTests(TestCase):
         self.assertEqual(res_combined.context["total_count"], 1)
         self.assertContains(res_combined, "800000002")
         self.assertNotContains(res_combined, "800000001")
+
+
+class DashboardFamilyModalCrudTests(TestCase):
+    """Tests for TASK-09: family preview modal API, basic data update, and cascade delete."""
+
+    def setUp(self):
+        self.client = Client()
+        User = get_user_model()
+        self.staff_user = User.objects.create_user(
+            username="modal_admin",
+            password="StrongAdminPassword123!",
+            is_staff=True,
+        )
+        self.regular_user = User.objects.create_user(
+            username="modal_non_staff",
+            password="UserPass123!",
+            is_staff=False,
+        )
+
+        self.gender_male = Gender.objects.get(code="male")
+        self.marital_married = MaritalStatus.objects.get(code="married")
+        self.marital_widowed = MaritalStatus.objects.get(code="widowed")
+        self.housing_tent = HousingStatus.objects.get(code="tent")
+        self.injury_burns = InjuryType.objects.get(code="burns")
+
+        self.family = Family.objects.create(
+            head_national_id="900000001",
+            head_full_name="محمود سالم الجمل",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0594000001",
+            family_size=4,
+            housing_status=self.housing_tent,
+            spouse_national_id="910000001",
+            spouse_full_name="ليلى حسن",
+        )
+        self.other_family = Family.objects.create(
+            head_national_id="900000002",
+            head_full_name="خليل ناصر",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0594000002",
+            family_size=2,
+            housing_status=self.housing_tent,
+            spouse_national_id="910000002",
+            spouse_full_name="منى ناصر",
+        )
+        self.member = FamilyMember.objects.create(
+            family=self.family,
+            national_id="920000001",
+            full_name="سامي محمود الجمل",
+            is_injured=True,
+            injury_date=date(2024, 3, 10),
+            injury_type=self.injury_burns,
+            injury_notes="إصابة يد",
+        )
+        self.update_request = UpdateRequest.objects.create(
+            family=self.family,
+            status=UpdateRequest.Status.PENDING,
+            head_full_name=self.family.head_full_name,
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1=self.family.mobile_1,
+            family_size=4,
+            housing_status=self.housing_tent,
+            spouse_national_id=self.family.spouse_national_id,
+            spouse_full_name=self.family.spouse_full_name,
+        )
+        self.req_member = UpdateRequestMember.objects.create(
+            update_request=self.update_request,
+            national_id="920000001",
+            full_name="سامي محمود الجمل",
+            is_injured=True,
+            injury_date=date(2024, 3, 10),
+            injury_type=self.injury_burns,
+        )
+
+        self.detail_url = reverse("dashboard_family_detail", args=[self.family.id])
+        self.update_url = reverse("dashboard_family_update", args=[self.family.id])
+        self.delete_url = reverse("dashboard_family_delete", args=[self.family.id])
+
+    def _valid_update_payload(self, **overrides):
+        data = {
+            "head_national_id": self.family.head_national_id,
+            "head_full_name": self.family.head_full_name,
+            "head_gender": str(self.gender_male.id),
+            "marital_status": str(self.marital_married.id),
+            "mobile_1": self.family.mobile_1,
+            "mobile_2": "",
+            "family_size": "4",
+            "housing_status": str(self.housing_tent.id),
+            "spouse_national_id": self.family.spouse_national_id,
+            "spouse_full_name": self.family.spouse_full_name,
+        }
+        data.update(overrides)
+        return data
+
+    # --- Failure cases first ---
+
+    def test_tc_f26_modal_endpoints_require_staff(self):
+        # Anonymous redirected
+        res_anon = self.client.get(self.detail_url)
+        self.assertEqual(res_anon.status_code, 302)
+
+        # Non-staff forbidden
+        self.client.force_login(self.regular_user)
+        self.assertEqual(self.client.get(self.detail_url).status_code, 403)
+        self.assertEqual(
+            self.client.post(self.update_url, self._valid_update_payload()).status_code,
+            403,
+        )
+        self.assertEqual(self.client.post(self.delete_url).status_code, 403)
+
+    def test_tc_f28_duplicate_or_invalid_id_or_mobile_rejected(self):
+        self.client.force_login(self.staff_user)
+
+        # Duplicate head_national_id
+        res_dup = self.client.post(
+            self.update_url,
+            self._valid_update_payload(head_national_id=self.other_family.head_national_id),
+        )
+        self.assertEqual(res_dup.status_code, 400)
+        self.assertIn("مسجل بالفعل", res_dup.json()["errors"][0])
+
+        # Invalid head_national_id length and invalid mobile_1
+        res_invalid = self.client.post(
+            self.update_url,
+            self._valid_update_payload(head_national_id="12345", mobile_1="0612345678"),
+        )
+        self.assertEqual(res_invalid.status_code, 400)
+        errors_text = " ".join(res_invalid.json()["errors"])
+        self.assertIn("9 أرقام", errors_text)
+        self.assertIn("05", errors_text)
+
+        self.family.refresh_from_db()
+        self.assertEqual(self.family.head_national_id, "900000001")
+
+    def test_tc_f29_married_or_widowed_without_spouse_fields_rejected(self):
+        self.client.force_login(self.staff_user)
+        res = self.client.post(
+            self.update_url,
+            self._valid_update_payload(
+                marital_status=str(self.marital_widowed.id),
+                spouse_national_id="",
+                spouse_full_name="",
+            ),
+        )
+        self.assertEqual(res.status_code, 400)
+        errors_text = " ".join(res.json()["errors"])
+        self.assertIn("رقم هوية الزوج/الزوجة", errors_text)
+        self.assertIn("اسم الزوج/الزوجة", errors_text)
+
+    def test_tc_f30_update_and_delete_require_csrf_token(self):
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.staff_user)
+
+        res_update = csrf_client.post(self.update_url, self._valid_update_payload())
+        self.assertEqual(res_update.status_code, 403)
+
+        res_delete = csrf_client.post(self.delete_url)
+        self.assertEqual(res_delete.status_code, 403)
+        self.assertTrue(Family.objects.filter(id=self.family.id).exists())
+
+    # --- Success cases ---
+
+    def test_tc_s15_preview_detail_returns_family_and_readonly_members(self):
+        self.client.force_login(self.staff_user)
+        res = self.client.get(self.detail_url)
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["family"]["head_national_id"], "900000001")
+        self.assertEqual(data["family"]["request_status_code"], "pending")
+        self.assertEqual(len(data["family"]["members"]), 1)
+        self.assertEqual(data["family"]["members"][0]["national_id"], "920000001")
+        self.assertEqual(data["family"]["members"][0]["injury_type_name"], "حروق")
+
+    def test_tc_s16_admin_updates_family_enables_beneficiary_login_preserves_status(self):
+        self.client.force_login(self.staff_user)
+        res = self.client.post(
+            self.update_url,
+            self._valid_update_payload(
+                head_national_id="900000099",
+                mobile_1="0594009876",
+                head_full_name="محمود سالم المعدل",
+            ),
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.json()["ok"])
+
+        self.family.refresh_from_db()
+        self.assertEqual(self.family.head_national_id, "900000099")
+        self.assertEqual(self.family.mobile_1, "0594009876")
+        self.assertEqual(self.family.head_full_name, "محمود سالم المعدل")
+
+        # UpdateRequest status must remain untouched
+        self.update_request.refresh_from_db()
+        self.assertEqual(self.update_request.status, UpdateRequest.Status.PENDING)
+
+        # Beneficiary can now log in using updated head_national_id & mobile_1 last 4
+        beneficiary_client = Client()
+        login_res = beneficiary_client.post(
+            reverse("login"),
+            {"national_id": "900000099", "mobile_last4": "9876"},
+        )
+        self.assertRedirects(login_res, reverse("review"))
+
+    def test_tc_s18_delete_family_cascades_all_related_records(self):
+        self.client.force_login(self.staff_user)
+        res = self.client.post(self.delete_url)
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.json()["ok"])
+
+        self.assertFalse(Family.objects.filter(id=self.family.id).exists())
+        self.assertFalse(FamilyMember.objects.filter(id=self.member.id).exists())
+        self.assertFalse(UpdateRequest.objects.filter(id=self.update_request.id).exists())
+        self.assertFalse(UpdateRequestMember.objects.filter(id=self.req_member.id).exists())

@@ -1,0 +1,220 @@
+<div id="family-modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="family-modal-title">
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <div>
+                <h2 id="family-modal-title" style="margin: 0; font-size: 1.2rem;">معاينة بيانات الأسرة</h2>
+                <span id="modal-request-status-badge" class="status-badge" style="margin-top: 0.35rem;"></span>
+            </div>
+            <button type="button" id="modal-close-btn" class="btn btn-secondary btn-sm" aria-label="إغلاق">إغلاق</button>
+        </div>
+
+        <div id="modal-alert-box" class="alert hidden" role="alert" style="margin-top: 1rem;"></div>
+
+        <!-- Read-only Preview View -->
+        <div id="modal-readonly-view" class="modal-body">
+            <h3 class="modal-section-title">البيانات الأساسية لرب الأسرة</h3>
+            <div id="modal-head-details" class="detail-grid"></div>
+
+            <div id="modal-spouse-readonly-wrapper">
+                <h3 class="modal-section-title">بيانات الزوج/الزوجة</h3>
+                <div id="modal-spouse-details" class="detail-grid"></div>
+            </div>
+
+            <h3 class="modal-section-title">الأفراد الفرعيون المسجلون (للقراءة فقط)</h3>
+            <div id="modal-members-container"></div>
+
+            <div id="modal-delete-confirm" class="alert alert-error hidden" style="margin-top: 1rem;">
+                <p style="margin: 0 0 0.75rem; font-weight: 600;">
+                    هل أنت متأكد من حذف هذه الأسرة وجميع الأفراد وطلبات التعديل المرتبطة بها؟ لا يمكن التراجع عن هذا الإجراء.
+                </p>
+                <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                    <button type="button" id="btn-confirm-delete" class="btn btn-danger btn-sm">تأكيد الحذف النهائي</button>
+                    <button type="button" id="btn-cancel-delete" class="btn btn-secondary btn-sm">إلغاء</button>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" id="btn-enter-edit-mode" class="btn btn-primary">تعديل البيانات الأساسية</button>
+                <button type="button" id="btn-review-request" class="btn btn-secondary hidden">مراجعة طلب التعديل</button>
+                <button type="button" id="btn-show-delete-confirm" class="btn btn-danger">حذف الأسرة</button>
+            </div>
+        </div>
+
+        <!-- Edit Family Form -->
+        <form id="modal-edit-form" class="modal-body hidden">
+            {% csrf_token %}
+            <h3 class="modal-section-title">تعديل البيانات الأساسية لرب الأسرة</h3>
+            <div class="form-grid-2">
+                <div>
+                    <label for="edit-head-national-id">رقم هوية رب الأسرة (9 أرقام)</label>
+                    <input type="text" id="edit-head-national-id" name="head_national_id" maxlength="9" required>
+                </div>
+                <div>
+                    <label for="edit-head-full-name">الاسم رباعي</label>
+                    <input type="text" id="edit-head-full-name" name="head_full_name" required>
+                </div>
+                <div>
+                    <label for="edit-head-gender">الجنس</label>
+                    <select id="edit-head-gender" name="head_gender" required>
+                        {% for item in genders %}
+                        <option value="{{ item.id }}">{{ item.name_ar }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="edit-marital-status">الحالة الاجتماعية</label>
+                    <select id="edit-marital-status" name="marital_status" required>
+                        {% for item in marital_statuses %}
+                        <option value="{{ item.id }}" data-code="{{ item.code }}">{{ item.name_ar }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="edit-mobile-1">رقم الجوال 1</label>
+                    <input type="text" id="edit-mobile-1" name="mobile_1" maxlength="10" required>
+                </div>
+                <div>
+                    <label for="edit-mobile-2">رقم الجوال 2 (اختياري)</label>
+                    <input type="text" id="edit-mobile-2" name="mobile_2" maxlength="10">
+                </div>
+                <div>
+                    <label for="edit-family-size">عدد الأفراد</label>
+                    <input type="number" id="edit-family-size" name="family_size" min="1" required>
+                </div>
+                <div>
+                    <label for="edit-housing-status">وضع السكن</label>
+                    <select id="edit-housing-status" name="housing_status" required>
+                        {% for item in housing_statuses %}
+                        <option value="{{ item.id }}">{{ item.name_ar }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="checkbox-row" style="margin-top: 0.75rem;">
+                <label class="inline-check">
+                    <input type="checkbox" id="edit-head-is-injured" name="head_is_injured"> رب الأسرة جريح
+                </label>
+                <label class="inline-check">
+                    <input type="checkbox" id="edit-head-is-special-case" name="head_is_special_case"> رب الأسرة حالة خاصة
+                </label>
+            </div>
+
+            <div id="edit-head-injury-fields" class="sub-box hidden">
+                <div class="form-grid-2">
+                    <div>
+                        <label for="edit-head-injury-date">تاريخ إصابة رب الأسرة</label>
+                        <input type="date" id="edit-head-injury-date" name="head_injury_date">
+                    </div>
+                    <div>
+                        <label for="edit-head-injury-type">نوع إصابة رب الأسرة</label>
+                        <select id="edit-head-injury-type" name="head_injury_type">
+                            <option value="">-- اختر --</option>
+                            {% for item in injury_types %}
+                            <option value="{{ item.id }}">{{ item.name_ar }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div style="margin-top: 0.5rem;">
+                    <label for="edit-head-injury-notes">ملاحظات الإصابة (اختياري)</label>
+                    <textarea id="edit-head-injury-notes" name="head_injury_notes" rows="2"></textarea>
+                </div>
+            </div>
+
+            <div id="edit-head-special-fields" class="sub-box hidden">
+                <div class="form-grid-2">
+                    <div>
+                        <label for="edit-head-special-type">نوع الحالة الخاصة</label>
+                        <select id="edit-head-special-type" name="head_special_case_type">
+                            <option value="">-- اختر --</option>
+                            {% for item in special_case_types %}
+                            <option value="{{ item.id }}">{{ item.name_ar }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label for="edit-head-special-notes">وصف الحالة/ملاحظات (اختياري)</label>
+                        <textarea id="edit-head-special-notes" name="head_special_case_notes" rows="2"></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <div id="edit-spouse-section">
+                <h3 class="modal-section-title">بيانات الزوج/الزوجة</h3>
+                <div class="form-grid-2">
+                    <div>
+                        <label for="edit-spouse-national-id">رقم هوية الزوج/الزوجة</label>
+                        <input type="text" id="edit-spouse-national-id" name="spouse_national_id" maxlength="9">
+                    </div>
+                    <div>
+                        <label for="edit-spouse-full-name">اسم الزوج/الزوجة</label>
+                        <input type="text" id="edit-spouse-full-name" name="spouse_full_name">
+                    </div>
+                </div>
+
+                <div class="checkbox-row" style="margin-top: 0.75rem;">
+                    <label class="inline-check">
+                        <input type="checkbox" id="edit-spouse-is-martyr" name="spouse_is_martyr"> شهيد
+                    </label>
+                    <label class="inline-check">
+                        <input type="checkbox" id="edit-spouse-is-injured" name="spouse_is_injured"> جريح
+                    </label>
+                    <label class="inline-check">
+                        <input type="checkbox" id="edit-spouse-is-special-case" name="spouse_is_special_case"> حالة خاصة
+                    </label>
+                </div>
+
+                <div id="edit-spouse-martyr-fields" class="sub-box hidden">
+                    <label for="edit-spouse-martyrdom-date">تاريخ الاستشهاد</label>
+                    <input type="date" id="edit-spouse-martyrdom-date" name="spouse_martyrdom_date">
+                </div>
+
+                <div id="edit-spouse-injury-fields" class="sub-box hidden">
+                    <div class="form-grid-2">
+                        <div>
+                            <label for="edit-spouse-injury-date">تاريخ إصابة الزوج/الزوجة</label>
+                            <input type="date" id="edit-spouse-injury-date" name="spouse_injury_date">
+                        </div>
+                        <div>
+                            <label for="edit-spouse-injury-type">نوع إصابة الزوج/الزوجة</label>
+                            <select id="edit-spouse-injury-type" name="spouse_injury_type">
+                                <option value="">-- اختر --</option>
+                                {% for item in injury_types %}
+                                <option value="{{ item.id }}">{{ item.name_ar }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div style="margin-top: 0.5rem;">
+                        <label for="edit-spouse-injury-notes">ملاحظات إصابة الزوج/الزوجة (اختياري)</label>
+                        <textarea id="edit-spouse-injury-notes" name="spouse_injury_notes" rows="2"></textarea>
+                    </div>
+                </div>
+
+                <div id="edit-spouse-special-fields" class="sub-box hidden">
+                    <div class="form-grid-2">
+                        <div>
+                            <label for="edit-spouse-special-type">نوع الحالة الخاصة للزوج/الزوجة</label>
+                            <select id="edit-spouse-special-type" name="spouse_special_case_type">
+                                <option value="">-- اختر --</option>
+                                {% for item in special_case_types %}
+                                <option value="{{ item.id }}">{{ item.name_ar }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label for="edit-spouse-special-notes">وصف الحالة/ملاحظات (اختياري)</label>
+                            <textarea id="edit-spouse-special-notes" name="spouse_special_case_notes" rows="2"></textarea>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="submit" id="btn-save-edit" class="btn btn-primary">حفظ التعديلات</button>
+                <button type="button" id="btn-cancel-edit" class="btn btn-secondary">إلغاء</button>
+            </div>
+        </form>
+    </div>
+</div>

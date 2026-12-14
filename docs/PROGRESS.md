@@ -101,6 +101,13 @@
 - **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 47 tests — OK).
 - **Commit:** `feat(dashboard): add admin table, 50-row pagination, filters, live search, and tests (TASK-08)`
 
+### [TASK-09] — نافذة المعاينة الشاملة وتعديل البيانات الأساسية وحذف الأسرة
+
+- **التاريخ:** 2026-12-14
+- **ما تم إنجازه:** استخراج منطق التحقق المشترك في `beneficiaries/services.py` (`_parse_and_validate_family_base`, `parse_and_validate_admin_family`, `save_admin_family`)، وإضافة مسارات وعروض المعاينة والتعديل والحذف (`/dashboard/families/<id>/`, `/update/`, `/delete/`) في `beneficiaries/dashboard_views.py` و`beneficiaries/urls.py`، وبناء نافذة المعاينة المنبثقة (`beneficiaries/templates/beneficiaries/dashboard/_family_modal.html`) وربطها في `index.html` لعرض بيانات الأسرة وأفرادها الفرعيين (`FamilyMember`) للقراءة فقط وتعديل `Family` دون المساس بحالة الطلب وحذف الأسرة مع التأكيد (`CASCADE`)، مع إضافة 7 اختبارات تغطي `TC-F26`, `TC-F28`, `TC-F29`, `TC-F30`, `TC-S15`, `TC-S16`, `TC-S18`.
+- **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 54 tests — OK).
+- **Commit:** `feat(dashboard): add family preview modal, basic edit, cascade delete, and tests (TASK-09)`
+
 ---
 
 ## نقاط التوقف والمزامنة (Checkpoints & Sync)

@@ -107,6 +107,86 @@
         font-size: 0.9rem;
         color: var(--muted);
     }
+    .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(17, 24, 39, 0.55);
+        display: flex;
+        justify-content: center;
+        align-items: flex-start;
+        padding: 2rem 1rem;
+        overflow-y: auto;
+        z-index: 1000;
+    }
+    .modal-dialog {
+        background: #fff;
+        border-radius: 0.75rem;
+        width: 100%;
+        max-width: 820px;
+        padding: 1.5rem;
+        box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+    }
+    .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 1rem;
+        border-bottom: 1px solid #e5e7eb;
+        padding-bottom: 0.75rem;
+    }
+    .modal-section-title {
+        font-size: 1rem;
+        margin: 1.15rem 0 0.65rem;
+        color: #1f2937;
+    }
+    .detail-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 0.65rem 1rem;
+        background: #f9fafb;
+        padding: 0.9rem;
+        border-radius: 0.5rem;
+        border: 1px solid #e5e7eb;
+        font-size: 0.92rem;
+    }
+    .form-grid-2 {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 0.75rem 1rem;
+    }
+    @media (max-width: 640px) {
+        .detail-grid,
+        .form-grid-2 {
+            grid-template-columns: 1fr;
+        }
+    }
+    .checkbox-row {
+        display: flex;
+        gap: 1.25rem;
+        flex-wrap: wrap;
+    }
+    .inline-check {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        font-weight: 600;
+        cursor: pointer;
+    }
+    .sub-box {
+        margin-top: 0.65rem;
+        padding: 0.75rem;
+        background: #f9fafb;
+        border: 1px solid #e5e7eb;
+        border-radius: 0.5rem;
+    }
+    .modal-footer {
+        display: flex;
+        gap: 0.65rem;
+        flex-wrap: wrap;
+        margin-top: 1.25rem;
+        padding-top: 1rem;
+        border-top: 1px solid #e5e7eb;
+    }
 </style>
 {% endblock %}
 
@@ -190,6 +270,7 @@
         {% include "beneficiaries/dashboard/_table_section.html" %}
     </section>
 </div>
+{% include "beneficiaries/dashboard/_family_modal.html" %}
 {% endblock %}
 
 {% block extra_js %}
@@ -216,8 +297,11 @@
         return params;
     }
 
+    let currentPage = {{ page_obj.number|default:1 }};
+
     function fetchTable(page) {
-        const params = buildQueryParams(page);
+        currentPage = page || 1;
+        const params = buildQueryParams(currentPage);
         const urlParams = new URLSearchParams(params);
         urlParams.set("partial", "1");
 
@@ -273,10 +357,368 @@
 
     tableContainer.addEventListener("click", function (event) {
         const link = event.target.closest("a.page-link");
-        if (!link) return;
+        if (link) {
+            event.preventDefault();
+            const page = parseInt(link.getAttribute("data-page"), 10) || 1;
+            fetchTable(page);
+            return;
+        }
+        const previewBtn = event.target.closest("button.preview-btn");
+        if (previewBtn) {
+            const familyId = previewBtn.getAttribute("data-family-id");
+            if (familyId && window.openFamilyModal) {
+                window.openFamilyModal(familyId);
+            }
+        }
+    });
+
+    window.refreshDashboardTable = function () {
+        fetchTable(currentPage);
+    };
+})();
+
+(function () {
+    const backdrop = document.getElementById("family-modal-backdrop");
+    const closeBtn = document.getElementById("modal-close-btn");
+    const alertBox = document.getElementById("modal-alert-box");
+    const statusBadge = document.getElementById("modal-request-status-badge");
+
+    const readonlyView = document.getElementById("modal-readonly-view");
+    const headDetailsEl = document.getElementById("modal-head-details");
+    const spouseReadonlyWrapper = document.getElementById("modal-spouse-readonly-wrapper");
+    const spouseDetailsEl = document.getElementById("modal-spouse-details");
+    const membersContainer = document.getElementById("modal-members-container");
+
+    const deleteConfirmBox = document.getElementById("modal-delete-confirm");
+    const btnEnterEdit = document.getElementById("btn-enter-edit-mode");
+    const btnReviewRequest = document.getElementById("btn-review-request");
+    const btnShowDelete = document.getElementById("btn-show-delete-confirm");
+    const btnConfirmDelete = document.getElementById("btn-confirm-delete");
+    const btnCancelDelete = document.getElementById("btn-cancel-delete");
+
+    const editForm = document.getElementById("modal-edit-form");
+    const btnCancelEdit = document.getElementById("btn-cancel-edit");
+
+    let activeFamily = null;
+
+    function escapeHtml(text) {
+        const div = document.createElement("div");
+        div.textContent = text == null ? "" : String(text);
+        return div.innerHTML;
+    }
+
+    function showModalAlert(message, isError) {
+        alertBox.className = isError ? "alert alert-error" : "alert alert-success";
+        alertBox.innerHTML = message;
+        alertBox.classList.remove("hidden");
+    }
+
+    function clearModalAlert() {
+        alertBox.classList.add("hidden");
+        alertBox.innerHTML = "";
+    }
+
+    function renderDetailItems(items) {
+        return items
+            .map(
+                ([label, value]) =>
+                    `<div><strong>${escapeHtml(label)}:</strong> <span>${escapeHtml(value || "-")}</span></div>`
+            )
+            .join("");
+    }
+
+    function renderReadonly(family) {
+        activeFamily = family;
+        readonlyView.classList.remove("hidden");
+        editForm.classList.add("hidden");
+        deleteConfirmBox.classList.add("hidden");
+
+        statusBadge.className = `status-badge status-${family.request_status_code}`;
+        statusBadge.textContent = family.request_status_label;
+
+        if (family.request_status_code === "pending") {
+            btnReviewRequest.classList.remove("hidden");
+        } else {
+            btnReviewRequest.classList.add("hidden");
+        }
+
+        const headItems = [
+            ["رقم الهوية", family.head_national_id],
+            ["الاسم", family.head_full_name],
+            ["الجنس", family.head_gender_name],
+            ["الحالة الاجتماعية", family.marital_status_name],
+            ["الجوال 1", family.mobile_1],
+            ["الجوال 2", family.mobile_2 || "-"],
+            ["عدد الأفراد", family.family_size],
+            ["وضع السكن", family.housing_status_name],
+        ];
+        if (family.head_is_injured) {
+            headItems.push([
+                "إصابة رب الأسرة",
+                `${family.head_injury_type_name} (${family.head_injury_date})${family.head_injury_notes ? " - " + family.head_injury_notes : ""}`,
+            ]);
+        }
+        if (family.head_is_special_case) {
+            headItems.push([
+                "حالة خاصة لرب الأسرة",
+                `${family.head_special_case_type_name}${family.head_special_case_notes ? " - " + family.head_special_case_notes : ""}`,
+            ]);
+        }
+        headDetailsEl.innerHTML = renderDetailItems(headItems);
+
+        const hideSpouse = ["single", "divorced"].includes(family.marital_status_code);
+        if (hideSpouse) {
+            spouseReadonlyWrapper.classList.add("hidden");
+        } else {
+            spouseReadonlyWrapper.classList.remove("hidden");
+            const spouseItems = [
+                ["رقم هوية الزوج/الزوجة", family.spouse_national_id || "-"],
+                ["اسم الزوج/الزوجة", family.spouse_full_name || "-"],
+            ];
+            if (family.spouse_is_martyr) {
+                spouseItems.push(["حالة استشهاد", `شهيد (${family.spouse_martyrdom_date || "-"})`]);
+            }
+            if (family.spouse_is_injured) {
+                spouseItems.push([
+                    "إصابة الزوج/الزوجة",
+                    `${family.spouse_injury_type_name} (${family.spouse_injury_date})${family.spouse_injury_notes ? " - " + family.spouse_injury_notes : ""}`,
+                ]);
+            }
+            if (family.spouse_is_special_case) {
+                spouseItems.push([
+                    "حالة خاصة للزوج/الزوجة",
+                    `${family.spouse_special_case_type_name}${family.spouse_special_case_notes ? " - " + family.spouse_special_case_notes : ""}`,
+                ]);
+            }
+            spouseDetailsEl.innerHTML = renderDetailItems(spouseItems);
+        }
+
+        if (!family.members || family.members.length === 0) {
+            membersContainer.innerHTML = `<p style="color: var(--muted); margin: 0;">لا يوجد أفراد فرعيون مسجلون لهذه الأسرة.</p>`;
+        } else {
+            const rowsHtml = family.members
+                .map((m) => {
+                    const details = [];
+                    if (m.birth_date) details.push(`ميلاد: ${m.birth_date}`);
+                    if (m.is_injured) details.push(`إصابة: ${m.injury_type_name} (${m.injury_date})`);
+                    if (m.is_martyr) details.push(`استشهاد: ${m.martyrdom_date}`);
+                    if (m.is_special_case) details.push(`حالة خاصة: ${m.special_case_type_name}`);
+                    return `
+                        <tr>
+                            <td class="ltr-cell">${escapeHtml(m.national_id)}</td>
+                            <td>${escapeHtml(m.full_name)}</td>
+                            <td>${escapeHtml((m.statuses || []).join("، ") || "-")}</td>
+                            <td>${escapeHtml(details.join(" | ") || "-")}</td>
+                        </tr>
+                    `;
+                })
+                .join("");
+            membersContainer.innerHTML = `
+                <div class="table-responsive">
+                    <table class="data-table" style="min-width: 520px;">
+                        <thead>
+                            <tr>
+                                <th>رقم الهوية</th>
+                                <th>الاسم</th>
+                                <th>الحالات</th>
+                                <th>التفاصيل</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rowsHtml}</tbody>
+                    </table>
+                </div>
+            `;
+        }
+    }
+
+    function syncEditConditionals() {
+        const headInjured = document.getElementById("edit-head-is-injured").checked;
+        document.getElementById("edit-head-injury-fields").classList.toggle("hidden", !headInjured);
+
+        const headSpecial = document.getElementById("edit-head-is-special-case").checked;
+        document.getElementById("edit-head-special-fields").classList.toggle("hidden", !headSpecial);
+
+        const maritalSelect = document.getElementById("edit-marital-status");
+        const selectedOption = maritalSelect.options[maritalSelect.selectedIndex];
+        const maritalCode = selectedOption ? selectedOption.getAttribute("data-code") : "";
+        const hideSpouse = ["single", "divorced"].includes(maritalCode);
+        document.getElementById("edit-spouse-section").classList.toggle("hidden", hideSpouse);
+
+        const spouseMartyrEl = document.getElementById("edit-spouse-is-martyr");
+        const spouseInjuredEl = document.getElementById("edit-spouse-is-injured");
+        const spouseSpecialEl = document.getElementById("edit-spouse-is-special-case");
+
+        if (maritalCode === "widowed" && !spouseMartyrEl.checked) {
+            spouseMartyrEl.checked = true;
+        }
+        if (spouseMartyrEl.checked) {
+            spouseInjuredEl.checked = false;
+            spouseSpecialEl.checked = false;
+            spouseInjuredEl.disabled = true;
+            spouseSpecialEl.disabled = true;
+        } else {
+            spouseInjuredEl.disabled = false;
+            spouseSpecialEl.disabled = false;
+        }
+
+        document.getElementById("edit-spouse-martyr-fields").classList.toggle("hidden", !spouseMartyrEl.checked);
+        document.getElementById("edit-spouse-injury-fields").classList.toggle("hidden", !spouseInjuredEl.checked);
+        document.getElementById("edit-spouse-special-fields").classList.toggle("hidden", !spouseSpecialEl.checked);
+    }
+
+    function populateEditForm(family) {
+        document.getElementById("edit-head-national-id").value = family.head_national_id || "";
+        document.getElementById("edit-head-full-name").value = family.head_full_name || "";
+        document.getElementById("edit-head-gender").value = family.head_gender_id || "";
+        document.getElementById("edit-marital-status").value = family.marital_status_id || "";
+        document.getElementById("edit-mobile-1").value = family.mobile_1 || "";
+        document.getElementById("edit-mobile-2").value = family.mobile_2 || "";
+        document.getElementById("edit-family-size").value = family.family_size || 1;
+        document.getElementById("edit-housing-status").value = family.housing_status_id || "";
+
+        document.getElementById("edit-head-is-injured").checked = !!family.head_is_injured;
+        document.getElementById("edit-head-injury-date").value = family.head_injury_date || "";
+        document.getElementById("edit-head-injury-type").value = family.head_injury_type_id || "";
+        document.getElementById("edit-head-injury-notes").value = family.head_injury_notes || "";
+
+        document.getElementById("edit-head-is-special-case").checked = !!family.head_is_special_case;
+        document.getElementById("edit-head-special-type").value = family.head_special_case_type_id || "";
+        document.getElementById("edit-head-special-notes").value = family.head_special_case_notes || "";
+
+        document.getElementById("edit-spouse-national-id").value = family.spouse_national_id || "";
+        document.getElementById("edit-spouse-full-name").value = family.spouse_full_name || "";
+        document.getElementById("edit-spouse-is-martyr").checked = !!family.spouse_is_martyr;
+        document.getElementById("edit-spouse-martyrdom-date").value = family.spouse_martyrdom_date || "";
+        document.getElementById("edit-spouse-is-injured").checked = !!family.spouse_is_injured;
+        document.getElementById("edit-spouse-injury-date").value = family.spouse_injury_date || "";
+        document.getElementById("edit-spouse-injury-type").value = family.spouse_injury_type_id || "";
+        document.getElementById("edit-spouse-injury-notes").value = family.spouse_injury_notes || "";
+        document.getElementById("edit-spouse-is-special-case").checked = !!family.spouse_is_special_case;
+        document.getElementById("edit-spouse-special-type").value = family.spouse_special_case_type_id || "";
+        document.getElementById("edit-spouse-special-notes").value = family.spouse_special_case_notes || "";
+
+        syncEditConditionals();
+    }
+
+    function closeModal() {
+        backdrop.classList.add("hidden");
+        clearModalAlert();
+        activeFamily = null;
+    }
+
+    window.openFamilyModal = function (familyId) {
+        clearModalAlert();
+        fetch(`/dashboard/families/${familyId}/`, {
+            headers: { "X-Requested-With": "XMLHttpRequest" },
+        })
+            .then((res) => res.json())
+            .then((data) => {
+                if (!data.ok) {
+                    throw new Error("Failed to load family");
+                }
+                renderReadonly(data.family);
+                backdrop.classList.remove("hidden");
+            })
+            .catch(() => {
+                alert("تعذر تحميل بيانات الأسرة. يرجى المحاولة مرة أخرى.");
+            });
+    };
+
+    closeBtn.addEventListener("click", closeModal);
+    backdrop.addEventListener("click", function (event) {
+        if (event.target === backdrop) closeModal();
+    });
+
+    btnEnterEdit.addEventListener("click", function () {
+        if (!activeFamily) return;
+        clearModalAlert();
+        populateEditForm(activeFamily);
+        readonlyView.classList.add("hidden");
+        editForm.classList.remove("hidden");
+    });
+
+    btnCancelEdit.addEventListener("click", function () {
+        clearModalAlert();
+        editForm.classList.add("hidden");
+        readonlyView.classList.remove("hidden");
+    });
+
+    [
+        "edit-head-is-injured",
+        "edit-head-is-special-case",
+        "edit-marital-status",
+        "edit-spouse-is-martyr",
+        "edit-spouse-is-injured",
+        "edit-spouse-is-special-case",
+    ].forEach((id) => {
+        document.getElementById(id).addEventListener("change", syncEditConditionals);
+    });
+
+    editForm.addEventListener("submit", function (event) {
         event.preventDefault();
-        const page = parseInt(link.getAttribute("data-page"), 10) || 1;
-        fetchTable(page);
+        if (!activeFamily) return;
+        clearModalAlert();
+
+        const csrfToken = editForm.querySelector('[name="csrfmiddlewaretoken"]').value;
+        fetch(`/dashboard/families/${activeFamily.id}/update/`, {
+            method: "POST",
+            headers: {
+                "X-CSRFToken": csrfToken,
+                "X-Requested-With": "XMLHttpRequest",
+            },
+            body: new FormData(editForm),
+        })
+            .then(async (res) => ({ status: res.status, data: await res.json() }))
+            .then(({ status, data }) => {
+                if (status >= 400 || !data.ok) {
+                    const list = (data.errors || ["تعذر حفظ التعديلات."])
+                        .map((e) => `<li>${escapeHtml(e)}</li>`)
+                        .join("");
+                    showModalAlert(`<ul style="margin: 0; padding-right: 1.25rem;">${list}</ul>`, true);
+                    return;
+                }
+                renderReadonly(data.family);
+                showModalAlert("تم تحديث البيانات الأساسية للأسرة بنجاح.", false);
+                if (window.refreshDashboardTable) window.refreshDashboardTable();
+            })
+            .catch(() => {
+                showModalAlert("حدث خطأ أثناء الاتصال بالخادم.", true);
+            });
+    });
+
+    btnShowDelete.addEventListener("click", function () {
+        deleteConfirmBox.classList.remove("hidden");
+    });
+    btnCancelDelete.addEventListener("click", function () {
+        deleteConfirmBox.classList.add("hidden");
+    });
+
+    btnConfirmDelete.addEventListener("click", function () {
+        if (!activeFamily) return;
+        const csrfToken = editForm.querySelector('[name="csrfmiddlewaretoken"]').value;
+        fetch(`/dashboard/families/${activeFamily.id}/delete/`, {
+            method: "POST",
+            headers: {
+                "X-CSRFToken": csrfToken,
+                "X-Requested-With": "XMLHttpRequest",
+            },
+        })
+            .then(async (res) => ({ status: res.status, data: await res.json() }))
+            .then(({ status, data }) => {
+                if (status >= 400 || !data.ok) {
+                    showModalAlert("تعذر حذف الأسرة.", true);
+                    return;
+                }
+                closeModal();
+                if (window.refreshDashboardTable) window.refreshDashboardTable();
+            })
+            .catch(() => {
+                showModalAlert("حدث خطأ أثناء حذف الأسرة.", true);
+            });
+    });
+
+    btnReviewRequest.addEventListener("click", function () {
+        showModalAlert("واجهة مراجعة طلبات التعديل سيتم ربطها في المحور الثاني.", false);
     });
 })();
 </script>
