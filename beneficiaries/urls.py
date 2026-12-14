@@ -11,6 +11,11 @@ urlpatterns = [
     path("dashboard/login/", dashboard_views.dashboard_login_view, name="dashboard_login"),
     path("dashboard/logout/", dashboard_views.dashboard_logout_view, name="dashboard_logout"),
     path(
+        "dashboard/families/create/",
+        dashboard_views.dashboard_family_create_view,
+        name="dashboard_family_create",
+    ),
+    path(
         "dashboard/families/<int:family_id>/",
         dashboard_views.dashboard_family_detail_view,
         name="dashboard_family_detail",

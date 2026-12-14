@@ -199,10 +199,13 @@
                 مرحباً، {{ request.user.username }}
             </p>
         </div>
-        <form method="post" action="{% url 'dashboard_logout' %}" style="margin: 0;">
-            {% csrf_token %}
-            <button type="submit" class="btn btn-secondary">تسجيل الخروج</button>
-        </form>
+        <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
+            <button type="button" id="btn-add-family" class="btn btn-primary">إضافة أسرة</button>
+            <form method="post" action="{% url 'dashboard_logout' %}" style="margin: 0;">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-secondary">تسجيل الخروج</button>
+            </form>
+        </div>
     </header>
 
     <section class="card">
@@ -379,6 +382,7 @@
 
 (function () {
     const backdrop = document.getElementById("family-modal-backdrop");
+    const modalTitle = document.getElementById("family-modal-title");
     const closeBtn = document.getElementById("modal-close-btn");
     const alertBox = document.getElementById("modal-alert-box");
     const statusBadge = document.getElementById("modal-request-status-badge");
@@ -390,6 +394,7 @@
     const membersContainer = document.getElementById("modal-members-container");
 
     const deleteConfirmBox = document.getElementById("modal-delete-confirm");
+    const btnAddFamily = document.getElementById("btn-add-family");
     const btnEnterEdit = document.getElementById("btn-enter-edit-mode");
     const btnReviewRequest = document.getElementById("btn-review-request");
     const btnShowDelete = document.getElementById("btn-show-delete-confirm");
@@ -397,9 +402,11 @@
     const btnCancelDelete = document.getElementById("btn-cancel-delete");
 
     const editForm = document.getElementById("modal-edit-form");
+    const btnSaveEdit = document.getElementById("btn-save-edit");
     const btnCancelEdit = document.getElementById("btn-cancel-edit");
 
     let activeFamily = null;
+    let isCreateMode = false;
 
     function escapeHtml(text) {
         const div = document.createElement("div");
@@ -428,7 +435,11 @@
     }
 
     function renderReadonly(family) {
+        isCreateMode = false;
         activeFamily = family;
+        modalTitle.textContent = "معاينة بيانات الأسرة";
+        btnSaveEdit.textContent = "حفظ التعديلات";
+        statusBadge.classList.remove("hidden");
         readonlyView.classList.remove("hidden");
         editForm.classList.add("hidden");
         deleteConfirmBox.classList.add("hidden");
@@ -604,7 +615,24 @@
         backdrop.classList.add("hidden");
         clearModalAlert();
         activeFamily = null;
+        isCreateMode = false;
     }
+
+    function openCreateFamilyModal() {
+        isCreateMode = true;
+        activeFamily = null;
+        clearModalAlert();
+        modalTitle.textContent = "إضافة أسرة جديدة";
+        btnSaveEdit.textContent = "إضافة الأسرة";
+        statusBadge.classList.add("hidden");
+        readonlyView.classList.add("hidden");
+        deleteConfirmBox.classList.add("hidden");
+        populateEditForm({});
+        editForm.classList.remove("hidden");
+        backdrop.classList.remove("hidden");
+    }
+
+    btnAddFamily.addEventListener("click", openCreateFamilyModal);
 
     window.openFamilyModal = function (familyId) {
         clearModalAlert();
@@ -631,6 +659,9 @@
 
     btnEnterEdit.addEventListener("click", function () {
         if (!activeFamily) return;
+        isCreateMode = false;
+        modalTitle.textContent = "تعديل البيانات الأساسية للأسرة";
+        btnSaveEdit.textContent = "حفظ التعديلات";
         clearModalAlert();
         populateEditForm(activeFamily);
         readonlyView.classList.add("hidden");
@@ -639,6 +670,11 @@
 
     btnCancelEdit.addEventListener("click", function () {
         clearModalAlert();
+        if (isCreateMode) {
+            closeModal();
+            return;
+        }
+        modalTitle.textContent = "معاينة بيانات الأسرة";
         editForm.classList.add("hidden");
         readonlyView.classList.remove("hidden");
     });
@@ -656,11 +692,18 @@
 
     editForm.addEventListener("submit", function (event) {
         event.preventDefault();
-        if (!activeFamily) return;
+        if (!isCreateMode && !activeFamily) return;
         clearModalAlert();
 
+        const targetUrl = isCreateMode
+            ? "{% url 'dashboard_family_create' %}"
+            : `/dashboard/families/${activeFamily.id}/update/`;
+        const successMsg = isCreateMode
+            ? "تمت إضافة الأسرة الجديدة بنجاح."
+            : "تم تحديث البيانات الأساسية للأسرة بنجاح.";
+
         const csrfToken = editForm.querySelector('[name="csrfmiddlewaretoken"]').value;
-        fetch(`/dashboard/families/${activeFamily.id}/update/`, {
+        fetch(targetUrl, {
             method: "POST",
             headers: {
                 "X-CSRFToken": csrfToken,
@@ -671,14 +714,14 @@
             .then(async (res) => ({ status: res.status, data: await res.json() }))
             .then(({ status, data }) => {
                 if (status >= 400 || !data.ok) {
-                    const list = (data.errors || ["تعذر حفظ التعديلات."])
+                    const list = (data.errors || ["تعذر حفظ البيانات."])
                         .map((e) => `<li>${escapeHtml(e)}</li>`)
                         .join("");
                     showModalAlert(`<ul style="margin: 0; padding-right: 1.25rem;">${list}</ul>`, true);
                     return;
                 }
                 renderReadonly(data.family);
-                showModalAlert("تم تحديث البيانات الأساسية للأسرة بنجاح.", false);
+                showModalAlert(successMsg, false);
                 if (window.refreshDashboardTable) window.refreshDashboardTable();
             })
             .catch(() => {

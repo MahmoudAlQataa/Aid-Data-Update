@@ -266,6 +266,28 @@ def _serialize_family_detail(family):
 
 
 @staff_required
+@require_POST
+def dashboard_family_create_view(request):
+    """Validate and create a new original Family record from the admin modal."""
+    cleaned_data, errors = parse_and_validate_admin_family(request.POST, family=None)
+    if errors:
+        return JsonResponse({"ok": False, "errors": errors}, status=400)
+
+    created = save_admin_family(cleaned_data, family=None)
+    created = Family.objects.select_related(
+        "head_gender",
+        "marital_status",
+        "housing_status",
+        "head_injury_type",
+        "head_special_case_type",
+        "spouse_injury_type",
+        "spouse_special_case_type",
+        "update_request",
+    ).get(id=created.id)
+    return JsonResponse({"ok": True, "family": _serialize_family_detail(created)}, status=201)
+
+
+@staff_required
 def dashboard_family_detail_view(request, family_id):
     """Return full Family details and read-only FamilyMembers as JSON for the modal."""
     family = get_object_or_404(

@@ -6,8 +6,8 @@
 
 ## الحالة الحالية
 
-- **المرحلة الحالية:** اكتملت مهام Phase 1 — MVP (`TASK-01` إلى `TASK-06`)، وتم اعتماد مواصفات ومهام **Phase 2 — المحور الأول (الواجهة الرئيسية للأدمن)** وهو جاهز للتنفيذ بدءاً من `TASK-07`.
-- **نطاق التركيز الحالي:** مراجعة وتنفيذ مهام المحور الأول (`TASK-07` إلى `TASK-10`)، أو مناقشة المحور الثاني (واجهة معاينة ومراجعة طلبات التأكيد) ثم صفحة الإعدادات.
+- **المرحلة الحالية:** اكتملت مهام Phase 1 — MVP (`TASK-01` إلى `TASK-06`) ومهام **Phase 2 — المحور الأول (الواجهة الرئيسية للأدمن: `TASK-07` إلى `TASK-10`)** بنجاح.
+- **نطاق التركيز الحالي:** مناقشة واعتماد تفاصيل **المحور الثاني** (واجهة معاينة ومراجعة طلبات التأكيد/التعديل: قبول أو رفض الطلبات) ثم صفحة الإعدادات لإدارة حسابات الموظفين.
 
 ### حالة تخطيط المرحلة الثانية (Phase 2 — لوحة تحكم الأدمن)
 
@@ -107,6 +107,13 @@
 - **ما تم إنجازه:** استخراج منطق التحقق المشترك في `beneficiaries/services.py` (`_parse_and_validate_family_base`, `parse_and_validate_admin_family`, `save_admin_family`)، وإضافة مسارات وعروض المعاينة والتعديل والحذف (`/dashboard/families/<id>/`, `/update/`, `/delete/`) في `beneficiaries/dashboard_views.py` و`beneficiaries/urls.py`، وبناء نافذة المعاينة المنبثقة (`beneficiaries/templates/beneficiaries/dashboard/_family_modal.html`) وربطها في `index.html` لعرض بيانات الأسرة وأفرادها الفرعيين (`FamilyMember`) للقراءة فقط وتعديل `Family` دون المساس بحالة الطلب وحذف الأسرة مع التأكيد (`CASCADE`)، مع إضافة 7 اختبارات تغطي `TC-F26`, `TC-F28`, `TC-F29`, `TC-F30`, `TC-S15`, `TC-S16`, `TC-S18`.
 - **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 54 tests — OK).
 - **Commit:** `feat(dashboard): add family preview modal, basic edit, cascade delete, and tests (TASK-09)`
+
+### [TASK-10] — إضافة أسرة جديدة من واجهة الأدمن واستكمال الاختبارات الشاملة
+
+- **التاريخ:** 2026-12-14
+- **ما تم إنجازه:** إضافة مسار وعرض إنشاء أسرة جديدة (`dashboard_family_create_view` على `/dashboard/families/create/`) في `beneficiaries/dashboard_views.py` و`beneficiaries/urls.py`، وإضافة زر **"إضافة أسرة"** فوق الجدول ودعم وضع الإضافة في المودال داخل `beneficiaries/templates/beneficiaries/dashboard/index.html` مع المنطق الشرطي للزوج وقواعد التحقق الكاملة، وإضافة 4 اختبارات (`DashboardFamilyCreateTests`) تغطي `TC-F26` و`TC-F28` و`TC-F29` و`TC-F30` و`TC-S17` في `beneficiaries/tests.py`.
+- **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 58 tests — OK).
+- **Commit:** `feat(dashboard): add create family modal flow and complete Axis 1 tests (TASK-10)`
 
 ---
 

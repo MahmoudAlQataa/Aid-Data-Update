@@ -1314,3 +1314,118 @@ class DashboardFamilyModalCrudTests(TestCase):
         self.assertFalse(FamilyMember.objects.filter(id=self.member.id).exists())
         self.assertFalse(UpdateRequest.objects.filter(id=self.update_request.id).exists())
         self.assertFalse(UpdateRequestMember.objects.filter(id=self.req_member.id).exists())
+
+
+class DashboardFamilyCreateTests(TestCase):
+    """Tests for TASK-10: admin create family flow and full Phase 2 Axis 1 coverage."""
+
+    def setUp(self):
+        self.client = Client()
+        User = get_user_model()
+        self.staff_user = User.objects.create_user(
+            username="create_admin",
+            password="StrongAdminPassword123!",
+            is_staff=True,
+        )
+        self.regular_user = User.objects.create_user(
+            username="create_non_staff",
+            password="UserPass123!",
+            is_staff=False,
+        )
+        self.gender_male = Gender.objects.get(code="male")
+        self.marital_married = MaritalStatus.objects.get(code="married")
+        self.marital_single = MaritalStatus.objects.get(code="single")
+        self.housing_tent = HousingStatus.objects.get(code="tent")
+        self.create_url = reverse("dashboard_family_create")
+        self.dashboard_url = reverse("dashboard_home")
+
+        self.existing_family = Family.objects.create(
+            head_national_id="950000001",
+            head_full_name="أسرة موجودة مسبقاً",
+            head_gender=self.gender_male,
+            marital_status=self.marital_single,
+            mobile_1="0595000001",
+            family_size=1,
+            housing_status=self.housing_tent,
+        )
+
+    def _valid_create_payload(self, **overrides):
+        data = {
+            "head_national_id": "950000002",
+            "head_full_name": "سامر جمال عبد الله",
+            "head_gender": str(self.gender_male.id),
+            "marital_status": str(self.marital_married.id),
+            "mobile_1": "0595000002",
+            "mobile_2": "",
+            "family_size": "5",
+            "housing_status": str(self.housing_tent.id),
+            "spouse_national_id": "960000002",
+            "spouse_full_name": "أمل خالد",
+        }
+        data.update(overrides)
+        return data
+
+    # --- Failure cases first ---
+
+    def test_tc_f26_create_endpoint_requires_staff(self):
+        res_anon = self.client.post(self.create_url, self._valid_create_payload())
+        self.assertEqual(res_anon.status_code, 302)
+
+        self.client.force_login(self.regular_user)
+        res_non_staff = self.client.post(self.create_url, self._valid_create_payload())
+        self.assertEqual(res_non_staff.status_code, 403)
+
+    def test_tc_f28_f29_create_rejects_duplicate_id_invalid_mobile_and_missing_spouse(self):
+        self.client.force_login(self.staff_user)
+
+        # Duplicate head_national_id
+        res_dup = self.client.post(
+            self.create_url,
+            self._valid_create_payload(head_national_id=self.existing_family.head_national_id),
+        )
+        self.assertEqual(res_dup.status_code, 400)
+        self.assertIn("مسجل بالفعل", res_dup.json()["errors"][0])
+
+        # Invalid mobile + married without spouse
+        res_invalid = self.client.post(
+            self.create_url,
+            self._valid_create_payload(
+                mobile_1="0791234567",
+                spouse_national_id="",
+                spouse_full_name="",
+            ),
+        )
+        self.assertEqual(res_invalid.status_code, 400)
+        errors_text = " ".join(res_invalid.json()["errors"])
+        self.assertIn("05", errors_text)
+        self.assertIn("رقم هوية الزوج/الزوجة", errors_text)
+        self.assertFalse(Family.objects.filter(head_national_id="950000002").exists())
+
+    def test_tc_f30_create_requires_csrf_token(self):
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.staff_user)
+        res = csrf_client.post(self.create_url, self._valid_create_payload())
+        self.assertEqual(res.status_code, 403)
+        self.assertFalse(Family.objects.filter(head_national_id="950000002").exists())
+
+    # --- Success cases ---
+
+    def test_tc_s17_create_family_saves_and_appears_in_dashboard_table(self):
+        self.client.force_login(self.staff_user)
+
+        dash_before = self.client.get(self.dashboard_url)
+        self.assertContains(dash_before, "إضافة أسرة")
+
+        res = self.client.post(self.create_url, self._valid_create_payload())
+        self.assertEqual(res.status_code, 201)
+        data = res.json()
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["family"]["head_national_id"], "950000002")
+        self.assertEqual(data["family"]["request_status_code"], "not_submitted")
+
+        created = Family.objects.get(head_national_id="950000002")
+        self.assertEqual(created.head_full_name, "سامر جمال عبد الله")
+
+        dash_after = self.client.get(self.dashboard_url)
+        self.assertContains(dash_after, "950000002")
+        self.assertContains(dash_after, "سامر جمال عبد الله")
