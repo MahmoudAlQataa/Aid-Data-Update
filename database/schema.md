@@ -128,5 +128,15 @@ Lookup Tables (Gender, MaritalStatus, HousingStatus, SpecialCaseType, InjuryType
 - **عند عرض صفحة المراجعة:**
   - إذا وُجد `UpdateRequest` للأسرة، تُقرأ البيانات المعروضة من `UpdateRequest` و `UpdateRequestMember`.
   - إذا لم يوجد `UpdateRequest`، تُعرض الحالة `لم يقدم بعد` وتُقرأ البيانات الأولية من `Family` و `FamilyMember`.
-- **عند الضغط على "حفظ":**
+- **عند الضغط على "حفظ" (واجهة المستفيد):**
   - يُنشأ أو يُحدّث سجل `UpdateRequest` بحالة `pending` (`قيد المراجعة`) وتُحفظ قائمة `UpdateRequestMember` دون المساس بـ `Family` أو `FamilyMember`.
+
+---
+
+## 6. اعتبارات المرحلة الثانية — المحور الأول (واجهة الأدمن الرئيسية)
+
+- **عدم الحاجة لجداول جديدة:** تعتمد واجهة الأدمن في المحور الأول على الجداول الحالية (`Family`, `FamilyMember`, `UpdateRequest` والجداول المرجعية الخمسة)، بالإضافة إلى جدول مستخدمي Django المدمج (`auth_user` مع `is_staff=True`) لإدارة دخول المسؤولين.
+- **تعديل/إضافة/حذف `Family` من واجهة الأدمن:**
+  - التعديل والإضافة في المحور الأول يتمّان مباشرة على جدول `Family` مع تطبيق قيود التحقق والتفرد (`head_national_id` فريد من 9 أرقام، `mobile_1` يبدأ بـ `05`).
+  - حذف سجل `Family` يؤدي تلقائياً عبر `on_delete=CASCADE` إلى حذف كافة السجلات المرتبطة به في `FamilyMember` و `UpdateRequest` و `UpdateRequestMember`.
+  - تُقرأ "حالة الطلب" في جدول الأدمن من علاقة `Family` مع `UpdateRequest` (`لم يقدم بعد` عند عدم وجود سجل، أو `pending` / `approved` عند وجوده).
