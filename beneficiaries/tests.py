@@ -874,3 +874,226 @@ class AdminAuthAndInitialAdminTests(TestCase):
             f"{self.login_url}?next={self.dashboard_url}",
             fetch_redirect_response=False,
         )
+
+
+class DashboardTableFilterSearchTests(TestCase):
+    """Tests for TASK-08: dashboard table columns, 50-row pagination, filters, and live search."""
+
+    def setUp(self):
+        self.client = Client()
+        self.dashboard_url = reverse("dashboard_home")
+        User = get_user_model()
+        self.staff_user = User.objects.create_user(
+            username="dashboard_admin",
+            password="StrongAdminPassword123!",
+            is_staff=True,
+        )
+        self.regular_user = User.objects.create_user(
+            username="non_staff_viewer",
+            password="UserPass123!",
+            is_staff=False,
+        )
+
+        self.gender_male = Gender.objects.get(code="male")
+        self.gender_female = Gender.objects.get(code="female")
+        self.marital_married = MaritalStatus.objects.get(code="married")
+        self.marital_single = MaritalStatus.objects.get(code="single")
+        self.marital_widowed = MaritalStatus.objects.get(code="widowed")
+        self.housing_tent = HousingStatus.objects.get(code="tent")
+        self.housing_rented = HousingStatus.objects.get(code="rented")
+
+    # --- Failure cases first ---
+
+    def test_tc_f26_partial_live_search_requires_staff(self):
+        # Unauthenticated partial request redirects to dashboard login
+        res_anon = self.client.get(
+            f"{self.dashboard_url}?partial=1&q=100",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(res_anon.status_code, 302)
+        self.assertIn(reverse("dashboard_login"), res_anon.url)
+
+        # Authenticated non-staff user gets 403
+        self.client.force_login(self.regular_user)
+        res_non_staff = self.client.get(
+            f"{self.dashboard_url}?partial=1&q=100",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(res_non_staff.status_code, 403)
+
+    # --- Success cases ---
+
+    def test_tc_s12_table_columns_and_50_per_page_pagination(self):
+        # Create 55 families to verify 50/page pagination
+        families = []
+        for idx in range(1, 56):
+            is_single = idx == 1
+            families.append(
+                Family(
+                    head_national_id=f"400000{idx:03d}",
+                    head_full_name=f"رب أسرة {idx}",
+                    head_gender=self.gender_female if is_single else self.gender_male,
+                    marital_status=self.marital_single if is_single else self.marital_married,
+                    mobile_1=f"0591000{idx:03d}",
+                    family_size=3,
+                    housing_status=self.housing_rented if is_single else self.housing_tent,
+                    spouse_national_id=None if is_single else f"500000{idx:03d}",
+                    spouse_full_name="" if is_single else f"زوجة {idx}",
+                )
+            )
+        Family.objects.bulk_create(families)
+
+        # Set statuses on two records
+        first_family = Family.objects.get(head_national_id="400000001")
+        second_family = Family.objects.get(head_national_id="400000002")
+        UpdateRequest.objects.create(
+            family=first_family,
+            status=UpdateRequest.Status.PENDING,
+            head_full_name=first_family.head_full_name,
+            head_gender=first_family.head_gender,
+            marital_status=first_family.marital_status,
+            mobile_1=first_family.mobile_1,
+            family_size=first_family.family_size,
+            housing_status=first_family.housing_status,
+        )
+        UpdateRequest.objects.create(
+            family=second_family,
+            status=UpdateRequest.Status.APPROVED,
+            head_full_name=second_family.head_full_name,
+            head_gender=second_family.head_gender,
+            marital_status=second_family.marital_status,
+            mobile_1=second_family.mobile_1,
+            family_size=second_family.family_size,
+            housing_status=second_family.housing_status,
+            spouse_national_id=second_family.spouse_national_id,
+            spouse_full_name=second_family.spouse_full_name,
+        )
+
+        self.client.force_login(self.staff_user)
+
+        page1 = self.client.get(self.dashboard_url)
+        self.assertEqual(page1.status_code, 200)
+        self.assertEqual(len(page1.context["rows"]), 50)
+        self.assertEqual(page1.context["total_count"], 55)
+        self.assertContains(page1, "رقم الهوية")
+        self.assertContains(page1, "حالة الطلب")
+        self.assertContains(page1, "معاينة")
+        self.assertContains(page1, "قيد المراجعة")
+        self.assertContains(page1, "تم قبوله")
+        self.assertContains(page1, "لم يقدم بعد")
+        # Single head row should show "-" for spouse columns
+        self.assertEqual(page1.context["rows"][0]["spouse_national_id_display"], "-")
+        self.assertEqual(page1.context["rows"][0]["spouse_full_name_display"], "-")
+
+        page2 = self.client.get(f"{self.dashboard_url}?page=2")
+        self.assertEqual(page2.status_code, 200)
+        self.assertEqual(len(page2.context["rows"]), 5)
+        self.assertContains(page2, "400000055")
+
+    def test_tc_s13_live_search_head_and_spouse_by_id_and_name(self):
+        # Create 51 records so target record sits on page 2 when unfiltered
+        for idx in range(1, 52):
+            Family.objects.create(
+                head_national_id=f"600000{idx:03d}",
+                head_full_name="خالد سمير" if idx < 51 else "عمر طارق النجار",
+                head_gender=self.gender_male,
+                marital_status=self.marital_married,
+                mobile_1=f"0592000{idx:03d}",
+                family_size=4,
+                housing_status=self.housing_tent,
+                spouse_national_id=f"700000{idx:03d}",
+                spouse_full_name="سعاد محمود" if idx < 51 else "فاطمة يوسف الشامي",
+            )
+
+        self.client.force_login(self.staff_user)
+
+        # Search by head_national_id prefix (startswith) from page 2
+        res_head_id = self.client.get(
+            f"{self.dashboard_url}?q=600000051&partial=1",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(res_head_id.status_code, 200)
+        self.assertEqual(res_head_id.context["total_count"], 1)
+        self.assertContains(res_head_id, "عمر طارق النجار")
+
+        # Search by spouse_national_id prefix (startswith)
+        res_spouse_id = self.client.get(
+            f"{self.dashboard_url}?q=700000051&partial=1",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(res_spouse_id.status_code, 200)
+        self.assertEqual(res_spouse_id.context["total_count"], 1)
+        self.assertContains(res_spouse_id, "فاطمة يوسف الشامي")
+
+        # Search by head_full_name partial (icontains)
+        res_head_name = self.client.get(
+            f"{self.dashboard_url}?q=طارق&partial=1",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(res_head_name.status_code, 200)
+        self.assertEqual(res_head_name.context["total_count"], 1)
+
+        # Search by spouse_full_name partial (icontains)
+        res_spouse_name = self.client.get(
+            f"{self.dashboard_url}?q=الشامي&partial=1",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(res_spouse_name.status_code, 200)
+        self.assertEqual(res_spouse_name.context["total_count"], 1)
+
+    def test_tc_s14_filters_alone_and_combined_with_search(self):
+        f1 = Family.objects.create(
+            head_national_id="800000001",
+            head_full_name="ياسر علي",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0593000001",
+            family_size=5,
+            housing_status=self.housing_tent,
+            spouse_national_id="810000001",
+            spouse_full_name="هدى علي",
+        )
+        f2 = Family.objects.create(
+            head_national_id="800000002",
+            head_full_name="ياسر حسن",
+            head_gender=self.gender_female,
+            marital_status=self.marital_widowed,
+            mobile_1="0593000002",
+            family_size=3,
+            housing_status=self.housing_rented,
+            spouse_national_id="810000002",
+            spouse_full_name="رامي حسن",
+            spouse_is_martyr=True,
+        )
+        UpdateRequest.objects.create(
+            family=f2,
+            status=UpdateRequest.Status.PENDING,
+            head_full_name=f2.head_full_name,
+            head_gender=f2.head_gender,
+            marital_status=f2.marital_status,
+            mobile_1=f2.mobile_1,
+            family_size=f2.family_size,
+            housing_status=f2.housing_status,
+            spouse_national_id=f2.spouse_national_id,
+            spouse_full_name=f2.spouse_full_name,
+            spouse_is_martyr=True,
+        )
+
+        self.client.force_login(self.staff_user)
+
+        # Filter by request_status=not_submitted
+        res_not_sub = self.client.get(f"{self.dashboard_url}?request_status=not_submitted")
+        self.assertEqual(res_not_sub.context["total_count"], 1)
+        self.assertContains(res_not_sub, "800000001")
+
+        # Filter by request_status=pending + marital_status + housing_status + gender + search q
+        res_combined = self.client.get(
+            f"{self.dashboard_url}?q=ياسر&request_status=pending"
+            f"&marital_status={self.marital_widowed.id}"
+            f"&housing_status={self.housing_rented.id}"
+            f"&gender={self.gender_female.id}"
+        )
+        self.assertEqual(res_combined.status_code, 200)
+        self.assertEqual(res_combined.context["total_count"], 1)
+        self.assertContains(res_combined, "800000002")
+        self.assertNotContains(res_combined, "800000001")

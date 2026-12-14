@@ -1,0 +1,87 @@
+<div class="table-meta">
+    <span>إجمالي النتائج: <strong>{{ total_count }}</strong></span>
+    {% if page_obj.paginator.num_pages > 1 %}
+    <span>صفحة <strong>{{ page_obj.number }}</strong> من <strong>{{ page_obj.paginator.num_pages }}</strong></span>
+    {% endif %}
+</div>
+
+<div class="table-responsive">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>رقم الهوية</th>
+                <th>الاسم</th>
+                <th>الجوال</th>
+                <th>الجوال 2</th>
+                <th>الجنس</th>
+                <th>الحالة الاجتماعية</th>
+                <th>عدد الأفراد</th>
+                <th>هوية الزوج</th>
+                <th>اسم الزوج</th>
+                <th>وضع السكن</th>
+                <th>حالة الطلب</th>
+                <th>إجراء</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+            <tr>
+                <td class="ltr-cell">{{ row.family.head_national_id }}</td>
+                <td>{{ row.family.head_full_name }}</td>
+                <td class="ltr-cell">{{ row.family.mobile_1 }}</td>
+                <td class="ltr-cell">{{ row.family.mobile_2|default:"-" }}</td>
+                <td>{{ row.family.head_gender.name_ar }}</td>
+                <td>{{ row.family.marital_status.name_ar }}</td>
+                <td>{{ row.family.family_size }}</td>
+                <td class="ltr-cell">{{ row.spouse_national_id_display }}</td>
+                <td>{{ row.spouse_full_name_display }}</td>
+                <td>{{ row.family.housing_status.name_ar }}</td>
+                <td>
+                    <span class="status-badge status-{{ row.status_code }}">
+                        {{ row.status_label }}
+                    </span>
+                </td>
+                <td>
+                    <button
+                        type="button"
+                        class="btn btn-secondary btn-sm preview-btn"
+                        data-family-id="{{ row.family.id }}"
+                    >
+                        معاينة
+                    </button>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="12" class="empty-cell">لا توجد سجلات مطابقة لمعايير البحث أو الفلترة.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+{% if page_obj.paginator.num_pages > 1 %}
+<nav class="pagination" aria-label="ترقيم الصفحات">
+    {% if page_obj.has_previous %}
+    <a
+        href="?page={{ page_obj.previous_page_number }}{% if filters.q %}&q={{ filters.q|urlencode }}{% endif %}{% if filters.request_status %}&request_status={{ filters.request_status|urlencode }}{% endif %}{% if filters.marital_status %}&marital_status={{ filters.marital_status|urlencode }}{% endif %}{% if filters.housing_status %}&housing_status={{ filters.housing_status|urlencode }}{% endif %}{% if filters.gender %}&gender={{ filters.gender|urlencode }}{% endif %}"
+        class="btn btn-secondary btn-sm page-link"
+        data-page="{{ page_obj.previous_page_number }}"
+    >
+        السابق
+    </a>
+    {% endif %}
+
+    <span class="page-current">صفحة {{ page_obj.number }} من {{ page_obj.paginator.num_pages }}</span>
+
+    {% if page_obj.has_next %}
+    <a
+        href="?page={{ page_obj.next_page_number }}{% if filters.q %}&q={{ filters.q|urlencode }}{% endif %}{% if filters.request_status %}&request_status={{ filters.request_status|urlencode }}{% endif %}{% if filters.marital_status %}&marital_status={{ filters.marital_status|urlencode }}{% endif %}{% if filters.housing_status %}&housing_status={{ filters.housing_status|urlencode }}{% endif %}{% if filters.gender %}&gender={{ filters.gender|urlencode }}{% endif %}"
+        class="btn btn-secondary btn-sm page-link"
+        data-page="{{ page_obj.next_page_number }}"
+    >
+        التالي
+    </a>
+    {% endif %}
+</nav>
+{% endif %}

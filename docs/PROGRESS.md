@@ -94,6 +94,13 @@
 - **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 43 tests — OK).
 - **Commit:** `feat(dashboard): add admin auth views, templates, create_initial_admin, and tests (TASK-07)`
 
+### [TASK-08] — واجهة جدول الأدمن (`/dashboard/`)، الترقيم (50 سجل)، الفلاتر، والبحث اللحظي
+
+- **التاريخ:** 2026-12-14
+- **ما تم إنجازه:** تحديث `beneficiaries/dashboard_views.py` لتصفية الأسر والبحث الذكي (`startswith` للأرقام و`icontains` للأسماء في بيانات رب الأسرة والزوج) وترقيم النتائج بواقع 50 سجلاً لكل صفحة مع دعم استجابات AJAX الجزئية، وتحديث `beneficiaries/templates/beneficiaries/dashboard/index.html` وإنشاء القالب الجزئي `beneficiaries/templates/beneficiaries/dashboard/_table_section.html` لعرض الأعمدة الـ 11 المعتمدة وزر **"معاينة"** والفلاتر الأربعة والبحث اللحظي عبر `fetch`، مع إضافة 4 اختبارات تغطي `TC-F26` و`TC-S12` و`TC-S13` و`TC-S14` في `beneficiaries/tests.py`.
+- **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 47 tests — OK).
+- **Commit:** `feat(dashboard): add admin table, 50-row pagination, filters, live search, and tests (TASK-08)`
+
 ---
 
 ## نقاط التوقف والمزامنة (Checkpoints & Sync)

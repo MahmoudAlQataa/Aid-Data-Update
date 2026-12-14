@@ -2,9 +2,117 @@
 
 {% block title %}لوحة تحكم المسؤول - نظام تحديث بيانات كشف الإغاثة{% endblock %}
 
+{% block extra_head %}
+<style>
+    .dashboard-container {
+        max-width: 1360px;
+        margin: 0 auto;
+    }
+    .header-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+        flex-wrap: wrap;
+    }
+    .filters-grid {
+        display: grid;
+        grid-template-columns: 2fr repeat(4, 1fr) auto;
+        gap: 0.75rem;
+        align-items: end;
+    }
+    @media (max-width: 1024px) {
+        .filters-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
+    }
+    @media (max-width: 600px) {
+        .filters-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+    .table-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 0.75rem;
+        color: var(--muted);
+        font-size: 0.92rem;
+    }
+    .table-responsive {
+        overflow-x: auto;
+    }
+    .data-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.9rem;
+        min-width: 1050px;
+    }
+    .data-table th,
+    .data-table td {
+        padding: 0.65rem 0.6rem;
+        border-bottom: 1px solid #e5e7eb;
+        text-align: right;
+        white-space: nowrap;
+    }
+    .data-table th {
+        background-color: #f9fafb;
+        font-weight: 700;
+        color: #374151;
+    }
+    .data-table tbody tr:hover {
+        background-color: #f9fafb;
+    }
+    .ltr-cell {
+        direction: ltr;
+        text-align: right;
+    }
+    .empty-cell {
+        text-align: center !important;
+        padding: 2rem 1rem !important;
+        color: var(--muted);
+    }
+    .btn-sm {
+        padding: 0.35rem 0.75rem;
+        font-size: 0.85rem;
+        text-decoration: none;
+    }
+    .status-badge {
+        display: inline-block;
+        padding: 0.2rem 0.6rem;
+        border-radius: 9999px;
+        font-size: 0.82rem;
+        font-weight: 600;
+    }
+    .status-not_submitted {
+        background-color: #f3f4f6;
+        color: #374151;
+    }
+    .status-pending {
+        background-color: var(--warning-bg);
+        color: var(--warning-text);
+    }
+    .status-approved {
+        background-color: var(--success-bg);
+        color: var(--success-text);
+    }
+    .pagination {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 0.75rem;
+        margin-top: 1rem;
+    }
+    .page-current {
+        font-size: 0.9rem;
+        color: var(--muted);
+    }
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="container">
-    <header class="card" style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;">
+<div class="dashboard-container">
+    <header class="card header-bar">
         <div>
             <h1 style="margin: 0; font-size: 1.35rem;">لوحة تحكم المسؤول</h1>
             <p style="margin: 0.25rem 0 0; color: var(--muted); font-size: 0.92rem;">
@@ -18,9 +126,158 @@
     </header>
 
     <section class="card">
-        <p style="margin: 0; color: var(--muted);">
-            تم تسجيل الدخول بنجاح. سيتم عرض جدول الأسر والفلاتر والبحث هنا في المهمة التالية.
-        </p>
+        <form id="dashboard-filter-form" method="get" action="{% url 'dashboard_home' %}" class="filters-grid">
+            <div>
+                <label for="search-q">بحث ذكي (اسم أو رقم هوية رب الأسرة / الزوج)</label>
+                <input
+                    type="text"
+                    id="search-q"
+                    name="q"
+                    value="{{ filters.q }}"
+                    placeholder="اكتب اسماً أو بداية رقم هوية..."
+                    autocomplete="off"
+                >
+            </div>
+            <div>
+                <label for="filter-request-status">حالة الطلب</label>
+                <select id="filter-request-status" name="request_status">
+                    <option value="">الكل</option>
+                    <option value="not_submitted" {% if filters.request_status == "not_submitted" %}selected{% endif %}>لم يقدم بعد</option>
+                    <option value="pending" {% if filters.request_status == "pending" %}selected{% endif %}>قيد المراجعة</option>
+                    <option value="approved" {% if filters.request_status == "approved" %}selected{% endif %}>تم قبوله</option>
+                </select>
+            </div>
+            <div>
+                <label for="filter-marital-status">الحالة الاجتماعية</label>
+                <select id="filter-marital-status" name="marital_status">
+                    <option value="">الكل</option>
+                    {% for item in marital_statuses %}
+                    <option value="{{ item.id }}" {% if filters.marital_status == item.id|stringformat:"s" %}selected{% endif %}>
+                        {{ item.name_ar }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="filter-housing-status">وضع السكن</label>
+                <select id="filter-housing-status" name="housing_status">
+                    <option value="">الكل</option>
+                    {% for item in housing_statuses %}
+                    <option value="{{ item.id }}" {% if filters.housing_status == item.id|stringformat:"s" %}selected{% endif %}>
+                        {{ item.name_ar }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="filter-gender">الجنس</label>
+                <select id="filter-gender" name="gender">
+                    <option value="">الكل</option>
+                    {% for item in genders %}
+                    <option value="{{ item.id }}" {% if filters.gender == item.id|stringformat:"s" %}selected{% endif %}>
+                        {{ item.name_ar }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <button type="button" id="reset-filters-btn" class="btn btn-secondary">مسح</button>
+            </div>
+        </form>
+    </section>
+
+    <section class="card" id="dashboard-table-container">
+        {% include "beneficiaries/dashboard/_table_section.html" %}
     </section>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const form = document.getElementById("dashboard-filter-form");
+    const searchInput = document.getElementById("search-q");
+    const resetBtn = document.getElementById("reset-filters-btn");
+    const tableContainer = document.getElementById("dashboard-table-container");
+    const baseUrl = form.getAttribute("action");
+    let debounceTimer = null;
+    let currentController = null;
+
+    function buildQueryParams(page) {
+        const params = new URLSearchParams(new FormData(form));
+        for (const [key, val] of Array.from(params.entries())) {
+            if (!val.trim()) {
+                params.delete(key);
+            }
+        }
+        if (page && page > 1) {
+            params.set("page", String(page));
+        }
+        return params;
+    }
+
+    function fetchTable(page) {
+        const params = buildQueryParams(page);
+        const urlParams = new URLSearchParams(params);
+        urlParams.set("partial", "1");
+
+        if (currentController) {
+            currentController.abort();
+        }
+        currentController = new AbortController();
+
+        fetch(`${baseUrl}?${urlParams.toString()}`, {
+            headers: { "X-Requested-With": "XMLHttpRequest" },
+            signal: currentController.signal,
+        })
+            .then((response) => {
+                if (!response.ok) {
+                    throw new Error("Request failed");
+                }
+                return response.text();
+            })
+            .then((html) => {
+                tableContainer.innerHTML = html;
+                const cleanQuery = params.toString();
+                const nextUrl = cleanQuery ? `${baseUrl}?${cleanQuery}` : baseUrl;
+                window.history.replaceState(null, "", nextUrl);
+            })
+            .catch((err) => {
+                if (err.name !== "AbortError") {
+                    console.error(err);
+                }
+            });
+    }
+
+    searchInput.addEventListener("input", function () {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => fetchTable(1), 200);
+    });
+
+    form.querySelectorAll("select").forEach((select) => {
+        select.addEventListener("change", () => fetchTable(1));
+    });
+
+    form.addEventListener("submit", function (event) {
+        event.preventDefault();
+        fetchTable(1);
+    });
+
+    resetBtn.addEventListener("click", function () {
+        searchInput.value = "";
+        form.querySelectorAll("select").forEach((select) => {
+            select.value = "";
+        });
+        fetchTable(1);
+    });
+
+    tableContainer.addEventListener("click", function (event) {
+        const link = event.target.closest("a.page-link");
+        if (!link) return;
+        event.preventDefault();
+        const page = parseInt(link.getAttribute("data-page"), 10) || 1;
+        fetchTable(page);
+    });
+})();
+</script>
 {% endblock %}
