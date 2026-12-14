@@ -1,0 +1,93 @@
+{% extends "beneficiaries/base.html" %}
+
+{% block title %}دخول المسؤول - لوحة تحكم كشف الإغاثة{% endblock %}
+
+{% block extra_head %}
+<style>
+    body {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 100vh;
+    }
+    .login-card {
+        width: 100%;
+        max-width: 420px;
+        padding: 2rem;
+    }
+    h1 {
+        font-size: 1.35rem;
+        margin: 0 0 0.5rem;
+        color: #1f2937;
+    }
+    p.subtitle {
+        margin: 0 0 1.5rem;
+        color: var(--muted);
+        font-size: 0.95rem;
+    }
+    .form-group {
+        margin-bottom: 1rem;
+    }
+    .login-input {
+        direction: ltr;
+        text-align: right;
+    }
+    .login-btn {
+        width: 100%;
+        margin-top: 0.5rem;
+        padding: 0.75rem;
+    }
+    input[type="password"] {
+        width: 100%;
+        padding: 0.6rem 0.75rem;
+        border: 1px solid var(--border);
+        border-radius: 0.5rem;
+        font-size: 0.95rem;
+        font-family: inherit;
+        background: #fff;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<main class="card login-card">
+    <h1>لوحة تحكم المسؤول</h1>
+    <p class="subtitle">يرجى تسجيل الدخول بحساب الموظف/المسؤول للوصول إلى إدارة البيانات.</p>
+
+    {% if error_message %}
+    <div class="alert alert-error" role="alert">{{ error_message }}</div>
+    {% endif %}
+
+    <form method="post" action="">
+        {% csrf_token %}
+        {% if next_url %}
+        <input type="hidden" name="next" value="{{ next_url }}">
+        {% endif %}
+        <div class="form-group">
+            <label for="username">اسم المستخدم</label>
+            <input
+                class="login-input"
+                type="text"
+                id="username"
+                name="username"
+                value="{{ username }}"
+                autocomplete="username"
+                required
+                autofocus
+            >
+        </div>
+        <div class="form-group">
+            <label for="password">كلمة المرور</label>
+            <input
+                class="login-input"
+                type="password"
+                id="password"
+                name="password"
+                autocomplete="current-password"
+                required
+            >
+        </div>
+        <button type="submit" class="btn btn-primary login-btn">دخول المسؤول</button>
+    </form>
+</main>
+{% endblock %}

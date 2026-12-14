@@ -1,6 +1,9 @@
+import os
 from datetime import date, timedelta
 from io import StringIO
+from unittest.mock import patch
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -745,3 +748,129 @@ class ReviewSubmitTests(TestCase):
         self.assertEqual(self.family.family_size, 4)
         self.assertEqual(self.family.members.count(), 1)
         self.assertEqual(self.family.members.first().national_id, "300000001")
+
+
+class AdminAuthAndInitialAdminTests(TestCase):
+    """Tests for TASK-07: admin login/logout, session isolation, and create_initial_admin."""
+
+    def setUp(self):
+        self.client = Client()
+        self.login_url = reverse("dashboard_login")
+        self.logout_url = reverse("dashboard_logout")
+        self.dashboard_url = reverse("dashboard_home")
+        User = get_user_model()
+        self.staff_user = User.objects.create_user(
+            username="admin_staff",
+            password="StrongAdminPassword123!",
+            is_staff=True,
+        )
+        self.non_staff_user = User.objects.create_user(
+            username="regular_user",
+            password="RegularUserPass123!",
+            is_staff=False,
+        )
+
+    # --- Failure cases first ---
+
+    def test_create_initial_admin_fails_without_env_vars(self):
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(CommandError):
+                call_command("create_initial_admin")
+
+    def test_tc_f26_unauthenticated_and_beneficiary_redirected_from_dashboard(self):
+        # Unauthenticated user
+        response = self.client.get(self.dashboard_url)
+        self.assertRedirects(
+            response,
+            f"{self.login_url}?next={self.dashboard_url}",
+            fetch_redirect_response=False,
+        )
+
+        # Beneficiary session only
+        session = self.client.session
+        session["beneficiary_family_id"] = 999
+        session.save()
+        response_beneficiary = self.client.get(self.dashboard_url)
+        self.assertRedirects(
+            response_beneficiary,
+            f"{self.login_url}?next={self.dashboard_url}",
+            fetch_redirect_response=False,
+        )
+
+    def test_tc_f26_non_staff_user_gets_403_on_dashboard(self):
+        self.client.force_login(self.non_staff_user)
+        response = self.client.get(self.dashboard_url)
+        self.assertEqual(response.status_code, 403)
+
+    def test_tc_f27_wrong_credentials_or_non_staff_login_rejected(self):
+        # Wrong password
+        res_wrong = self.client.post(
+            self.login_url,
+            {"username": "admin_staff", "password": "wrong-password"},
+        )
+        self.assertEqual(res_wrong.status_code, 200)
+        self.assertContains(res_wrong, "اسم المستخدم أو كلمة المرور غير صحيحة")
+        self.assertFalse(res_wrong.wsgi_request.user.is_authenticated)
+
+        # Non-staff user cannot log in via dashboard login
+        res_non_staff = self.client.post(
+            self.login_url,
+            {"username": "regular_user", "password": "RegularUserPass123!"},
+        )
+        self.assertEqual(res_non_staff.status_code, 200)
+        self.assertContains(res_non_staff, "اسم المستخدم أو كلمة المرور غير صحيحة")
+        self.assertFalse(res_non_staff.wsgi_request.user.is_authenticated)
+
+    # --- Success cases ---
+
+    def test_create_initial_admin_idempotent(self):
+        User = get_user_model()
+        env = {
+            "ADMIN_USERNAME": "initial_admin",
+            "ADMIN_PASSWORD": "InitialSecurePassword123!",
+            "ADMIN_EMAIL": "admin@example.com",
+        }
+        with patch.dict(os.environ, env, clear=False):
+            call_command("create_initial_admin", stdout=StringIO())
+            call_command("create_initial_admin", stdout=StringIO())
+
+        admin_user = User.objects.get(username="initial_admin")
+        self.assertTrue(admin_user.is_staff)
+        self.assertTrue(admin_user.is_superuser)
+        self.assertTrue(admin_user.check_password("InitialSecurePassword123!"))
+        self.assertEqual(User.objects.filter(username="initial_admin").count(), 1)
+
+    def test_tc_s11_staff_login_access_dashboard_and_logout(self):
+        # Login page renders RTL Arabic
+        get_res = self.client.get(self.login_url)
+        self.assertEqual(get_res.status_code, 200)
+        self.assertContains(get_res, 'dir="rtl"')
+
+        # Login succeeds and clears any beneficiary session key
+        session = self.client.session
+        session["beneficiary_family_id"] = 123
+        session.save()
+
+        post_res = self.client.post(
+            self.login_url,
+            {"username": "admin_staff", "password": "StrongAdminPassword123!"},
+        )
+        self.assertRedirects(post_res, self.dashboard_url)
+        self.assertNotIn("beneficiary_family_id", self.client.session)
+
+        # Dashboard accessible
+        dash_res = self.client.get(self.dashboard_url)
+        self.assertEqual(dash_res.status_code, 200)
+        self.assertContains(dash_res, "لوحة تحكم المسؤول")
+        self.assertContains(dash_res, "admin_staff")
+
+        # Logout clears auth session
+        logout_res = self.client.post(self.logout_url)
+        self.assertRedirects(logout_res, self.login_url)
+
+        after_logout = self.client.get(self.dashboard_url)
+        self.assertRedirects(
+            after_logout,
+            f"{self.login_url}?next={self.dashboard_url}",
+            fetch_redirect_response=False,
+        )

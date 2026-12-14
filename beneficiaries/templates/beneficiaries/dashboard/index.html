@@ -1,0 +1,26 @@
+{% extends "beneficiaries/base.html" %}
+
+{% block title %}لوحة تحكم المسؤول - نظام تحديث بيانات كشف الإغاثة{% endblock %}
+
+{% block content %}
+<div class="container">
+    <header class="card" style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;">
+        <div>
+            <h1 style="margin: 0; font-size: 1.35rem;">لوحة تحكم المسؤول</h1>
+            <p style="margin: 0.25rem 0 0; color: var(--muted); font-size: 0.92rem;">
+                مرحباً، {{ request.user.username }}
+            </p>
+        </div>
+        <form method="post" action="{% url 'dashboard_logout' %}" style="margin: 0;">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-secondary">تسجيل الخروج</button>
+        </form>
+    </header>
+
+    <section class="card">
+        <p style="margin: 0; color: var(--muted);">
+            تم تسجيل الدخول بنجاح. سيتم عرض جدول الأسر والفلاتر والبحث هنا في المهمة التالية.
+        </p>
+    </section>
+</div>
+{% endblock %}

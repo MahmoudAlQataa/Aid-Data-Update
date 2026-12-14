@@ -87,6 +87,13 @@
 - **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 37 tests — OK).
 - **Commit:** `feat(beneficiaries): add InjuryType lookup, notes, staging support, and tests (TASK-06)`
 
+### [TASK-07] — مصادقة الأدمن (`/dashboard/login/`، `/dashboard/logout/`) وتهيئة الحساب المبدئي
+
+- **التاريخ:** 2026-12-14
+- **ما تم إنجازه:** إنشاء `beneficiaries/dashboard_views.py` لمسارات `/dashboard/` و `/dashboard/login/` و `/dashboard/logout/` مع حماية `staff_required` (`is_staff=True`) وفصل جلسة المسؤول عن جلسة المستفيدين، وإنشاء قوالب `beneficiaries/templates/beneficiaries/dashboard/login.html` و `index.html` باللغة العربية (`dir="rtl"`), وربط المسارات في `beneficiaries/urls.py`، وإنشاء أمر الإدارة `create_initial_admin` في `beneficiaries/management/commands/create_initial_admin.py` لقراءة `ADMIN_USERNAME` و `ADMIN_PASSWORD` من متغيرات البيئة بشكل idempotent، مع إضافة 6 اختبارات في `beneficiaries/tests.py` تغطي حالات الفشل (`TC-F26`, `TC-F27`) والنجاح (`TC-S11`).
+- **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 43 tests — OK).
+- **Commit:** `feat(dashboard): add admin auth views, templates, create_initial_admin, and tests (TASK-07)`
+
 ---
 
 ## نقاط التوقف والمزامنة (Checkpoints & Sync)
