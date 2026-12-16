@@ -13,6 +13,21 @@ urlpatterns = [
         dashboard_views.dashboard_requests_view,
         name="dashboard_requests",
     ),
+    path(
+        "dashboard/requests/<int:request_id>/",
+        dashboard_views.dashboard_request_detail_view,
+        name="dashboard_request_detail",
+    ),
+    path(
+        "dashboard/requests/<int:request_id>/approve/",
+        dashboard_views.dashboard_request_approve_view,
+        name="dashboard_request_approve",
+    ),
+    path(
+        "dashboard/requests/<int:request_id>/reject/",
+        dashboard_views.dashboard_request_reject_view,
+        name="dashboard_request_reject",
+    ),
     path("dashboard/login/", dashboard_views.dashboard_login_view, name="dashboard_login"),
     path("dashboard/logout/", dashboard_views.dashboard_logout_view, name="dashboard_logout"),
     path(

@@ -96,6 +96,10 @@
         background-color: var(--success-bg);
         color: var(--success-text);
     }
+    .status-rejected {
+        background-color: var(--danger-bg);
+        color: #991b1b;
+    }
     .pagination {
         display: flex;
         justify-content: center;
@@ -233,6 +237,7 @@
                     <option value="not_submitted" {% if filters.request_status == "not_submitted" %}selected{% endif %}>لم يقدم بعد</option>
                     <option value="pending" {% if filters.request_status == "pending" %}selected{% endif %}>قيد المراجعة</option>
                     <option value="approved" {% if filters.request_status == "approved" %}selected{% endif %}>تم قبوله</option>
+                    <option value="rejected" {% if filters.request_status == "rejected" %}selected{% endif %}>مرفوض — يرجى التعديل</option>
                 </select>
             </div>
             <div>
@@ -766,7 +771,11 @@
     });
 
     btnReviewRequest.addEventListener("click", function () {
-        showModalAlert("واجهة مراجعة طلبات التعديل سيتم ربطها في المحور الثاني.", false);
+        if (activeFamily && activeFamily.update_request_id) {
+            window.location.href = `{% url 'dashboard_requests' %}?open=${activeFamily.update_request_id}`;
+        } else if (activeFamily) {
+            window.location.href = `{% url 'dashboard_requests' %}?q=${encodeURIComponent(activeFamily.head_national_id)}`;
+        }
     });
 })();
 </script>

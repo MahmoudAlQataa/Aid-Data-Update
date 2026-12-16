@@ -6,8 +6,8 @@
 
 ## الحالة الحالية
 
-- **المرحلة الحالية:** تم إتمام `TASK-11` و `TASK-12` و `TASK-13` (واجهة جدول طلبات التعديل والتنقل والتبويبات والبحث اللحظي) ضمن المحور الثاني للمرحلة الثانية.
-- **نطاق التركيز الحالي:** التجهيز لتنفيذ `TASK-14` (نافذة معاينة ومراجعة الطلبات والربط بين الواجهتين والاختبارات الشاملة).
+- **المرحلة الحالية:** اكتملت مهام المرحلة الأولى (`TASK-01` إلى `TASK-06`) ومهام المرحلة الثانية بشقيها: المحور الأول (`TASK-07` إلى `TASK-10`) والمحور الثاني (`TASK-11` إلى `TASK-14`) بنجاح.
+- **نطاق التركيز الحالي:** تم إتمام جميع مهام لوحة الأدمن (`TASK-14`) وجاهز للمراجعة أو التخطيط للخطوات التالية (مثل إدارة الموظفين أو التصدير).
 
 ### حالة تخطيط المرحلة الثانية (Phase 2 — لوحة تحكم الأدمن)
 
@@ -139,6 +139,13 @@
 - **ما تم إنجازه:** إنشاء المسار والعرض المخصص لجدول طلبات التعديل `dashboard_requests_view` على `/dashboard/requests/` المحمي بـ `staff_required` في `beneficiaries/dashboard_views.py` و `beneficiaries/urls.py`. وإضافة شريط التنقل العلوي الموحد في لوحة الأدمن للتبديل بين "جدول الأسر الكلي" و"طلبات التعديل" في `index.html` و`requests.html`. وتطبيق التبويبات الثلاثة والعدادات (`pending`, `approved`, `rejected`)، والترتيب التلقائي (الأقدم أولاً لقيد المراجعة، والأحدث مراجعة للمقبولة والمرفوضة)، والترقيم (50 سجلاً)، والبحث اللحظي واستجابات AJAX الجزئية عبر `_requests_table_section.html`. وإضافة 4 اختبارات وحد تكامل (`DashboardRequestsListViewTests`) تغطي `TC-F31` و`TC-S19` و`TC-S20`.
 - **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 70 tests — OK).
 - **Commit:** `feat(dashboard): add requests list view, nav bar, tabs, live search, and tests (TASK-13)`
+
+### [TASK-14] — نافذة معاينة ومراجعة الطلبات والربط بين الواجهتين والاختبارات الشاملة
+
+- **التاريخ:** 2026-12-16
+- **ما تم إنجازه:** إنشاء مسارات وعروض تفاصيل الطلب وقبوله ورفضه (`dashboard_request_detail_view`, `dashboard_request_approve_view`, `dashboard_request_reject_view`) في `beneficiaries/dashboard_views.py` و`beneficiaries/urls.py`، وبناء نافذة المعاينة المنبثقة `_request_modal.html` وربطها في `requests.html` لعرض الفروقات البصرية (Diff) مع القيمة القديمة مشطوبة وشارات الأفراد (`جديد`، `معدل`) والمحذوفين، وإتاحة أزرار القبول والرفض (مع ملاحظة الرفض) لطلبات `قيد المراجعة` وجعل النافذة للقراءة فقط لطلبات `المقبولة` و`المرفوضة` مع اسم المراجع وتاريخ المراجعة. وربط زر **"مراجعة طلب التعديل"** في `index.html` لفتح مراجعة الطلب مباشرة في `/dashboard/requests/?open=<id>`، وتحديث `save_admin_family` في `services.py` لتسجيل `last_updated_by` عند تعديل أو إضافة الأسرة من الواجهة الرئيسية. وإضافة 8 اختبارات تكامل شاملة (`DashboardRequestReviewModalEndpointsTests`) تغطي `TC-F31` و`TC-F32` و`TC-F33` و`TC-S21` و`TC-S22` و`TC-S23` و`TC-S25`.
+- **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 78 tests — OK).
+- **Commit:** `feat(dashboard): add request review diff modal, approve/reject endpoints, linking, and tests (TASK-14)`
 
 ---
 

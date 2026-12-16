@@ -381,12 +381,16 @@ def parse_and_validate_admin_family(post_data, family=None):
 
 
 @transaction.atomic
-def save_admin_family(cleaned_data, family=None):
+def save_admin_family(cleaned_data, family=None, updated_by=None):
     """Create or update an original Family record without altering UpdateRequest status."""
     if family is None:
+        if updated_by is not None:
+            cleaned_data["last_updated_by"] = updated_by
         return Family.objects.create(**cleaned_data)
     for field, value in cleaned_data.items():
         setattr(family, field, value)
+    if updated_by is not None:
+        family.last_updated_by = updated_by
     family.save()
     return family
 

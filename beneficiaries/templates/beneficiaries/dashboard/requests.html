@@ -149,6 +149,99 @@
         padding-top: 1rem;
         border-top: 1px solid #e5e7eb;
     }
+    .hidden {
+        display: none !important;
+    }
+    .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(17, 24, 39, 0.55);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem;
+        z-index: 1000;
+    }
+    .modal-dialog {
+        background: #ffffff;
+        border-radius: 0.75rem;
+        width: 100%;
+        max-width: 920px;
+        max-height: 90vh;
+        overflow-y: auto;
+        padding: 1.5rem;
+        box-shadow: 0 20px 35px rgba(0, 0, 0, 0.2);
+    }
+    .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 1rem;
+        padding-bottom: 0.75rem;
+        border-bottom: 1px solid #e5e7eb;
+    }
+    .modal-section-title {
+        font-size: 1rem;
+        margin: 1.25rem 0 0.75rem;
+        color: #1f2937;
+    }
+    .detail-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 0.75rem;
+    }
+    .detail-item {
+        background: #f9fafb;
+        border: 1px solid #e5e7eb;
+        border-radius: 0.5rem;
+        padding: 0.6rem 0.75rem;
+    }
+    .detail-item.diff-changed {
+        background-color: #fef9c3;
+        border: 1px dashed #f59e0b;
+    }
+    .detail-label {
+        font-size: 0.8rem;
+        color: var(--muted);
+        margin-bottom: 0.2rem;
+    }
+    .detail-value {
+        font-weight: 600;
+        color: #111827;
+        word-break: break-word;
+    }
+    .diff-old-val {
+        font-size: 0.8rem;
+        color: #92400e;
+        margin-top: 0.25rem;
+    }
+    .diff-badge {
+        display: inline-block;
+        padding: 0.15rem 0.55rem;
+        border-radius: 9999px;
+        font-size: 0.78rem;
+        font-weight: 700;
+    }
+    .diff-badge-new {
+        background-color: #d1fae5;
+        color: #065f46;
+    }
+    .diff-badge-modified {
+        background-color: #fef3c7;
+        color: #92400e;
+    }
+    .diff-badge-unchanged {
+        color: #6b7280;
+        font-size: 0.8rem;
+    }
+    .modal-footer {
+        display: flex;
+        gap: 0.65rem;
+        flex-wrap: wrap;
+        margin-top: 1.25rem;
+        padding-top: 1rem;
+        border-top: 1px solid #e5e7eb;
+    }
 </style>
 {% endblock %}
 
@@ -214,12 +307,61 @@
     </section>
 </div>
 
+<form id="csrf-helper-form" class="hidden">{% csrf_token %}</form>
+{% include "beneficiaries/dashboard/_request_modal.html" %}
+
 <script>
 document.addEventListener("DOMContentLoaded", function () {
     const filterForm = document.getElementById("requests-filter-form");
     const searchInput = document.getElementById("search-q");
     const tableContainer = document.getElementById("requests-table-container");
+    const csrfToken = document.querySelector('#csrf-helper-form [name="csrfmiddlewaretoken"]').value;
     let searchDebounceTimer = null;
+
+    // Modal elements
+    const backdrop = document.getElementById("request-modal-backdrop");
+    const closeBtn = document.getElementById("req-modal-close-btn");
+    const footerCloseBtn = document.getElementById("btn-footer-close");
+    const statusBadge = document.getElementById("req-modal-status-badge");
+    const metaTextEl = document.getElementById("req-modal-meta-text");
+    const reviewInfoBox = document.getElementById("req-modal-review-info");
+    const alertBox = document.getElementById("req-modal-alert-box");
+    const headDetailsEl = document.getElementById("req-modal-head-details");
+    const spouseWrapper = document.getElementById("req-modal-spouse-wrapper");
+    const spouseDetailsEl = document.getElementById("req-modal-spouse-details");
+    const membersContainer = document.getElementById("req-modal-members-container");
+    const removedMembersBox = document.getElementById("req-modal-removed-members-box");
+
+    const approveConfirmBox = document.getElementById("req-approve-confirm-box");
+    const rejectFormBox = document.getElementById("req-reject-form-box");
+    const rejectionNoteInput = document.getElementById("req-rejection-note");
+
+    const btnOpenApprove = document.getElementById("btn-open-approve");
+    const btnOpenReject = document.getElementById("btn-open-reject");
+    const btnConfirmApprove = document.getElementById("btn-confirm-approve");
+    const btnCancelApprove = document.getElementById("btn-cancel-approve");
+    const btnConfirmReject = document.getElementById("btn-confirm-reject");
+    const btnCancelReject = document.getElementById("btn-cancel-reject");
+
+    let activeRequestId = null;
+
+    function escapeHtml(text) {
+        const div = document.createElement("div");
+        div.textContent = text == null ? "" : String(text);
+        return div.innerHTML;
+    }
+
+    function updateTabCountersFromHtml() {
+        const countsEl = tableContainer.querySelector("#ajax-counts-data");
+        if (countsEl) {
+            const pendingBadge = document.querySelector('[data-tab="pending"] .count-badge');
+            const approvedBadge = document.querySelector('[data-tab="approved"] .count-badge');
+            const rejectedBadge = document.querySelector('[data-tab="rejected"] .count-badge');
+            if (pendingBadge) pendingBadge.textContent = countsEl.dataset.pending;
+            if (approvedBadge) approvedBadge.textContent = countsEl.dataset.approved;
+            if (rejectedBadge) rejectedBadge.textContent = countsEl.dataset.rejected;
+        }
+    }
 
     function fetchRequestsTable(url) {
         fetch(url, {
@@ -230,11 +372,318 @@ document.addEventListener("DOMContentLoaded", function () {
         .then(res => res.text())
         .then(html => {
             tableContainer.innerHTML = html;
+            updateTabCountersFromHtml();
         })
         .catch(err => {
             console.error("Error fetching requests table:", err);
         });
     }
+
+    function showAlert(htmlMsg, isError) {
+        alertBox.innerHTML = htmlMsg;
+        alertBox.className = "alert " + (isError ? "alert-error" : "alert-success");
+        alertBox.classList.remove("hidden");
+    }
+
+    function clearAlert() {
+        alertBox.classList.add("hidden");
+        alertBox.innerHTML = "";
+    }
+
+    function renderDiffItem(label, value, changeObj) {
+        const changedClass = changeObj ? " diff-changed" : "";
+        const oldHtml = changeObj
+            ? `<div class="diff-old-val">القيمة السابقة: <del>${escapeHtml(changeObj.old_display)}</del></div>`
+            : "";
+        return `
+            <div class="detail-item${changedClass}">
+                <div class="detail-label">${escapeHtml(label)}</div>
+                <div class="detail-value">${escapeHtml(value)}</div>
+                ${oldHtml}
+            </div>
+        `;
+    }
+
+    function renderRequestModal(req) {
+        activeRequestId = req.id;
+        clearAlert();
+        approveConfirmBox.classList.add("hidden");
+        rejectFormBox.classList.add("hidden");
+        rejectionNoteInput.value = "";
+
+        statusBadge.className = `status-badge status-${req.status}`;
+        statusBadge.textContent = req.status_label;
+        metaTextEl.textContent = req.submitted_at ? `تاريخ التقديم: ${req.submitted_at}` : "";
+
+        // Review info banner for approved/rejected
+        if (!req.can_review && (req.reviewed_by || req.rejection_note)) {
+            let infoHtml = `<strong>حالة المراجعة:</strong> تمت المراجعة بواسطة <strong>${escapeHtml(req.reviewed_by || "-")}</strong>`;
+            if (req.reviewed_at) {
+                infoHtml += ` بتاريخ <span dir="ltr">${escapeHtml(req.reviewed_at)}</span>`;
+            }
+            if (req.status === "rejected" && req.rejection_note) {
+                infoHtml += `<div style="margin-top: 0.4rem;"><strong>ملاحظة الرفض:</strong> ${escapeHtml(req.rejection_note)}</div>`;
+            }
+            reviewInfoBox.innerHTML = infoHtml;
+            reviewInfoBox.classList.remove("hidden");
+        } else {
+            reviewInfoBox.classList.add("hidden");
+        }
+
+        // Toggle approve/reject action buttons
+        if (req.can_review) {
+            btnOpenApprove.classList.remove("hidden");
+            btnOpenReject.classList.remove("hidden");
+        } else {
+            btnOpenApprove.classList.add("hidden");
+            btnOpenReject.classList.add("hidden");
+        }
+
+        const fChanges = (req.diff && req.diff.family_changes) || {};
+
+        const headFields = [
+            ["رقم الهوية", req.head_national_id, null],
+            ["الاسم رباعي", req.head_full_name, fChanges.head_full_name],
+            ["الجنس", req.head_gender_name, fChanges.head_gender],
+            ["الحالة الاجتماعية", req.marital_status_name, fChanges.marital_status],
+            ["الجوال 1", req.mobile_1, fChanges.mobile_1],
+            ["الجوال 2", req.mobile_2 || "-", fChanges.mobile_2],
+            ["عدد الأفراد", req.family_size, fChanges.family_size],
+            ["وضع السكن", req.housing_status_name, fChanges.housing_status],
+        ];
+        if (req.head_is_injured || fChanges.head_is_injured) {
+            headFields.push([
+                "إصابة رب الأسرة",
+                req.head_is_injured
+                    ? `${req.head_injury_type_name} (${req.head_injury_date})${req.head_injury_notes ? " - " + req.head_injury_notes : ""}`
+                    : "لا",
+                fChanges.head_is_injured || fChanges.head_injury_type || fChanges.head_injury_date || fChanges.head_injury_notes,
+            ]);
+        }
+        if (req.head_is_special_case || fChanges.head_is_special_case) {
+            headFields.push([
+                "حالة خاصة لرب الأسرة",
+                req.head_is_special_case
+                    ? `${req.head_special_case_type_name}${req.head_special_case_notes ? " - " + req.head_special_case_notes : ""}`
+                    : "لا",
+                fChanges.head_is_special_case || fChanges.head_special_case_type || fChanges.head_special_case_notes,
+            ]);
+        }
+        headDetailsEl.innerHTML = headFields
+            .map(([lbl, val, chg]) => renderDiffItem(lbl, val, chg))
+            .join("");
+
+        const hideSpouse = ["single", "divorced"].includes(req.marital_status_code)
+            && !fChanges.spouse_national_id && !fChanges.spouse_full_name;
+        if (hideSpouse) {
+            spouseWrapper.classList.add("hidden");
+        } else {
+            spouseWrapper.classList.remove("hidden");
+            const spouseFields = [
+                ["رقم هوية الزوج/الزوجة", req.spouse_national_id || "-", fChanges.spouse_national_id],
+                ["اسم الزوج/الزوجة", req.spouse_full_name || "-", fChanges.spouse_full_name],
+            ];
+            if (req.spouse_is_martyr || fChanges.spouse_is_martyr) {
+                spouseFields.push([
+                    "حالة استشهاد الزوج",
+                    req.spouse_is_martyr ? `شهيد (${req.spouse_martyrdom_date || "-"})` : "لا",
+                    fChanges.spouse_is_martyr || fChanges.spouse_martyrdom_date,
+                ]);
+            }
+            if (req.spouse_is_injured || fChanges.spouse_is_injured) {
+                spouseFields.push([
+                    "إصابة الزوج/الزوجة",
+                    req.spouse_is_injured
+                        ? `${req.spouse_injury_type_name} (${req.spouse_injury_date})${req.spouse_injury_notes ? " - " + req.spouse_injury_notes : ""}`
+                        : "لا",
+                    fChanges.spouse_is_injured || fChanges.spouse_injury_type || fChanges.spouse_injury_date || fChanges.spouse_injury_notes,
+                ]);
+            }
+            if (req.spouse_is_special_case || fChanges.spouse_is_special_case) {
+                spouseFields.push([
+                    "حالة خاصة للزوج/الزوجة",
+                    req.spouse_is_special_case
+                        ? `${req.spouse_special_case_type_name}${req.spouse_special_case_notes ? " - " + req.spouse_special_case_notes : ""}`
+                        : "لا",
+                    fChanges.spouse_is_special_case || fChanges.spouse_special_case_type || fChanges.spouse_special_case_notes,
+                ]);
+            }
+            spouseDetailsEl.innerHTML = spouseFields
+                .map(([lbl, val, chg]) => renderDiffItem(lbl, val, chg))
+                .join("");
+        }
+
+        // Members diff table
+        const mDiffs = (req.diff && req.diff.member_diffs) || [];
+        if (mDiffs.length === 0) {
+            membersContainer.innerHTML = `<p style="color: var(--muted); margin: 0;">لا يوجد أفراد مسجلون في هذا الطلب.</p>`;
+        } else {
+            const rowsHtml = mDiffs
+                .map((m) => {
+                    let badgeHtml = `<span class="diff-badge-unchanged">بدون تعديل</span>`;
+                    if (m.change_type === "new") {
+                        badgeHtml = `<span class="diff-badge diff-badge-new">جديد</span>`;
+                    } else if (m.change_type === "modified") {
+                        badgeHtml = `<span class="diff-badge diff-badge-modified">معدل</span>`;
+                    }
+
+                    let changedNotesHtml = "";
+                    if (m.change_type === "modified" && m.changed_fields) {
+                        const fieldLines = Object.values(m.changed_fields).map((cf) => {
+                            return `<div class="diff-old-val">${escapeHtml(cf.label)}: <del>${escapeHtml(cf.old_display)}</del> &larr; <strong>${escapeHtml(cf.new_display)}</strong></div>`;
+                        });
+                        changedNotesHtml = fieldLines.join("");
+                    }
+
+                    const rowStyle = m.change_type === "new"
+                        ? ' style="background-color: #ecfdf5;"'
+                        : (m.change_type === "modified" ? ' style="background-color: #fefce8;"' : "");
+
+                    return `
+                        <tr${rowStyle}>
+                            <td class="ltr-cell">${escapeHtml(m.national_id)}</td>
+                            <td>${escapeHtml(m.full_name)}</td>
+                            <td>${escapeHtml((m.statuses || []).join("، ") || "-")}</td>
+                            <td>${escapeHtml(m.details || "-")}${changedNotesHtml}</td>
+                            <td>${badgeHtml}</td>
+                        </tr>
+                    `;
+                })
+                .join("");
+
+            membersContainer.innerHTML = `
+                <div class="table-responsive">
+                    <table class="data-table" style="min-width: 600px;">
+                        <thead>
+                            <tr>
+                                <th>رقم الهوية</th>
+                                <th>الاسم</th>
+                                <th>الحالات</th>
+                                <th>التفاصيل / الفروقات</th>
+                                <th>الحالة</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rowsHtml}</tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        const removedMembers = (req.diff && req.diff.removed_members) || [];
+        if (removedMembers.length > 0) {
+            const rmList = removedMembers
+                .map((rm) => `<li>${escapeHtml(rm.full_name)} (<span dir="ltr">${escapeHtml(rm.national_id)}</span>)</li>`)
+                .join("");
+            removedMembersBox.innerHTML = `<strong>أفراد تم حذفهم من الطلب (كانوا في الكشف الأصلي):</strong><ul style="margin: 0.35rem 0 0; padding-right: 1.25rem;">${rmList}</ul>`;
+            removedMembersBox.classList.remove("hidden");
+        } else {
+            removedMembersBox.classList.add("hidden");
+        }
+    }
+
+    function openRequestModal(requestId) {
+        fetch(`/dashboard/requests/${requestId}/`, {
+            headers: {
+                "X-Requested-With": "XMLHttpRequest"
+            }
+        })
+        .then(async (res) => ({ status: res.status, data: await res.json() }))
+        .then(({ status, data }) => {
+            if (status >= 400 || !data.ok) {
+                alert("تعذر تحميل تفاصيل الطلب.");
+                return;
+            }
+            renderRequestModal(data.request);
+            backdrop.classList.remove("hidden");
+        })
+        .catch(() => {
+            alert("حدث خطأ أثناء تحميل بيانات الطلب.");
+        });
+    }
+
+    function closeRequestModal() {
+        backdrop.classList.add("hidden");
+        activeRequestId = null;
+    }
+
+    closeBtn.addEventListener("click", closeRequestModal);
+    footerCloseBtn.addEventListener("click", closeRequestModal);
+    backdrop.addEventListener("click", function (e) {
+        if (e.target === backdrop) {
+            closeRequestModal();
+        }
+    });
+
+    btnOpenApprove.addEventListener("click", function () {
+        rejectFormBox.classList.add("hidden");
+        approveConfirmBox.classList.remove("hidden");
+    });
+    btnCancelApprove.addEventListener("click", function () {
+        approveConfirmBox.classList.add("hidden");
+    });
+
+    btnOpenReject.addEventListener("click", function () {
+        approveConfirmBox.classList.add("hidden");
+        rejectFormBox.classList.remove("hidden");
+        rejectionNoteInput.focus();
+    });
+    btnCancelReject.addEventListener("click", function () {
+        rejectFormBox.classList.add("hidden");
+    });
+
+    btnConfirmApprove.addEventListener("click", function () {
+        if (!activeRequestId) return;
+        clearAlert();
+        fetch(`/dashboard/requests/${activeRequestId}/approve/`, {
+            method: "POST",
+            headers: {
+                "X-CSRFToken": csrfToken,
+                "X-Requested-With": "XMLHttpRequest",
+            },
+        })
+        .then(async (res) => ({ status: res.status, data: await res.json() }))
+        .then(({ status, data }) => {
+            if (status >= 400 || !data.ok) {
+                const msg = (data.errors || ["تعذر قبول الطلب."]).join(" ");
+                showAlert(escapeHtml(msg), true);
+                return;
+            }
+            closeRequestModal();
+            fetchRequestsTable(window.location.href);
+        })
+        .catch(() => {
+            showAlert("حدث خطأ أثناء الاتصال بالخادم.", true);
+        });
+    });
+
+    btnConfirmReject.addEventListener("click", function () {
+        if (!activeRequestId) return;
+        clearAlert();
+        const formData = new FormData();
+        formData.append("rejection_note", rejectionNoteInput.value);
+
+        fetch(`/dashboard/requests/${activeRequestId}/reject/`, {
+            method: "POST",
+            headers: {
+                "X-CSRFToken": csrfToken,
+                "X-Requested-With": "XMLHttpRequest",
+            },
+            body: formData,
+        })
+        .then(async (res) => ({ status: res.status, data: await res.json() }))
+        .then(({ status, data }) => {
+            if (status >= 400 || !data.ok) {
+                const msg = (data.errors || ["تعذر رفض الطلب."]).join(" ");
+                showAlert(escapeHtml(msg), true);
+                return;
+            }
+            closeRequestModal();
+            fetchRequestsTable(window.location.href);
+        })
+        .catch(() => {
+            showAlert("حدث خطأ أثناء الاتصال بالخادم.", true);
+        });
+    });
 
     searchInput.addEventListener("input", function () {
         clearTimeout(searchDebounceTimer);
@@ -265,8 +714,20 @@ document.addEventListener("DOMContentLoaded", function () {
             const url = pageLink.getAttribute("href");
             window.history.pushState({}, "", url);
             fetchRequestsTable(url);
+            return;
+        }
+        const previewBtn = e.target.closest(".preview-request-btn");
+        if (previewBtn) {
+            openRequestModal(previewBtn.dataset.requestId);
         }
     });
+
+    // Auto-open modal if ?open=<id> is in URL (e.g. linked from Axis 1 family modal)
+    const urlParams = new URLSearchParams(window.location.search);
+    const openId = urlParams.get("open");
+    if (openId) {
+        openRequestModal(openId);
+    }
 });
 </script>
 {% endblock %}

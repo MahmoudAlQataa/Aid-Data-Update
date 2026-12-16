@@ -1,0 +1,61 @@
+<div id="request-modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="request-modal-title">
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <div>
+                <h2 id="request-modal-title" style="margin: 0; font-size: 1.2rem;">معاينة ومراجعة طلب التعديل</h2>
+                <div style="display: flex; gap: 0.5rem; align-items: center; margin-top: 0.35rem; flex-wrap: wrap;">
+                    <span id="req-modal-status-badge" class="status-badge"></span>
+                    <span id="req-modal-meta-text" style="font-size: 0.85rem; color: var(--muted);"></span>
+                </div>
+            </div>
+            <button type="button" id="req-modal-close-btn" class="btn btn-secondary btn-sm" aria-label="إغلاق">إغلاق</button>
+        </div>
+
+        <div id="req-modal-review-info" class="alert alert-info hidden" style="margin-top: 1rem;"></div>
+        <div id="req-modal-alert-box" class="alert hidden" role="alert" style="margin-top: 1rem;"></div>
+
+        <div id="req-modal-body" class="modal-body">
+            <h3 class="modal-section-title">البيانات الأساسية لرب الأسرة</h3>
+            <div id="req-modal-head-details" class="detail-grid"></div>
+
+            <div id="req-modal-spouse-wrapper">
+                <h3 class="modal-section-title">بيانات الزوج/الزوجة</h3>
+                <div id="req-modal-spouse-details" class="detail-grid"></div>
+            </div>
+
+            <h3 class="modal-section-title">أفراد الأسرة في الطلب</h3>
+            <div id="req-modal-members-container"></div>
+
+            <div id="req-modal-removed-members-box" class="alert alert-error hidden" style="margin-top: 1rem;"></div>
+
+            <!-- Approve Confirmation Box -->
+            <div id="req-approve-confirm-box" class="alert alert-info hidden" style="margin-top: 1rem;">
+                <p style="margin: 0 0 0.75rem; font-weight: 600;">
+                    هل أنت متأكد من قبول هذا الطلب وترحيل بياناته المعتمدة إلى الكشف الأصلي؟
+                </p>
+                <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                    <button type="button" id="btn-confirm-approve" class="btn btn-primary btn-sm">تأكيد القبول النهائي</button>
+                    <button type="button" id="btn-cancel-approve" class="btn btn-secondary btn-sm">إلغاء</button>
+                </div>
+            </div>
+
+            <!-- Reject Note Form Box -->
+            <div id="req-reject-form-box" class="alert alert-error hidden" style="margin-top: 1rem;">
+                <label for="req-rejection-note" style="font-weight: 600; display: block; margin-bottom: 0.45rem;">
+                    ملاحظة الرفض للمستفيد (اختياري):
+                </label>
+                <textarea id="req-rejection-note" rows="3" placeholder="اكتب سبب الرفض أو التعديلات المطلوبة لتظهر للمستفيد..."></textarea>
+                <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem;">
+                    <button type="button" id="btn-confirm-reject" class="btn btn-danger btn-sm">تأكيد الرفض</button>
+                    <button type="button" id="btn-cancel-reject" class="btn btn-secondary btn-sm">إلغاء</button>
+                </div>
+            </div>
+
+            <div class="modal-footer" id="req-modal-footer">
+                <button type="button" id="btn-open-approve" class="btn btn-primary hidden">قبول الطلب</button>
+                <button type="button" id="btn-open-reject" class="btn btn-danger hidden">رفض الطلب</button>
+                <button type="button" id="btn-footer-close" class="btn btn-secondary">إغلاق</button>
+            </div>
+        </div>
+    </div>
+</div>

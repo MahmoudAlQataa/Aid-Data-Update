@@ -1885,3 +1885,238 @@ class RequestProcessingServicesAndReviewRejectionTests(TestCase):
         self.assertIsNone(self.update_request.reviewed_by)
         self.assertIsNone(self.update_request.reviewed_at)
         self.assertEqual(self.update_request.head_full_name, "خالد سمير حسن بعد التصحيح")
+
+
+class DashboardRequestReviewModalEndpointsTests(TestCase):
+    """Integration tests for request detail/diff, approve, reject endpoints, and Axis 1 linking (TASK-14)."""
+
+    def setUp(self):
+        self.gender_male = Gender.objects.get(code="male")
+        self.marital_married = MaritalStatus.objects.get(code="married")
+        self.housing_tent = HousingStatus.objects.get(code="tent")
+        self.housing_rented = HousingStatus.objects.get(code="rented")
+        self.staff_user = get_user_model().objects.create_user(
+            username="modal_reviewer",
+            password="StrongPassword123!",
+            is_staff=True,
+        )
+        self.regular_user = get_user_model().objects.create_user(
+            username="modal_regular",
+            password="StrongPassword123!",
+            is_staff=False,
+        )
+        self.family = Family.objects.create(
+            head_national_id="954000001",
+            head_full_name="سمير يوسف علي",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0594000001",
+            family_size=4,
+            housing_status=self.housing_tent,
+            spouse_national_id="964000001",
+            spouse_full_name="هالة محمد",
+        )
+        self.orig_member = FamilyMember.objects.create(
+            family=self.family,
+            national_id="974000001",
+            full_name="عمر سمير يوسف",
+            is_child=True,
+            birth_date=date(2019, 4, 1),
+        )
+        self.update_request = UpdateRequest.objects.create(
+            family=self.family,
+            head_full_name="سمير يوسف علي المعدل",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0594000001",
+            family_size=5,
+            housing_status=self.housing_rented,
+            spouse_national_id="964000001",
+            spouse_full_name="هالة محمد",
+            status=UpdateRequest.Status.PENDING,
+        )
+        UpdateRequestMember.objects.create(
+            update_request=self.update_request,
+            national_id="974000001",
+            full_name="عمر سمير يوسف",
+            is_child=True,
+            is_orphan=True,
+            birth_date=date(2019, 4, 1),
+        )
+        UpdateRequestMember.objects.create(
+            update_request=self.update_request,
+            national_id="974000002",
+            full_name="نور سمير يوسف",
+            is_child=True,
+            birth_date=date(2022, 1, 15),
+        )
+
+        self.detail_url = reverse(
+            "dashboard_request_detail", kwargs={"request_id": self.update_request.id}
+        )
+        self.approve_url = reverse(
+            "dashboard_request_approve", kwargs={"request_id": self.update_request.id}
+        )
+        self.reject_url = reverse(
+            "dashboard_request_reject", kwargs={"request_id": self.update_request.id}
+        )
+
+    # --- Failure cases first ---
+
+    def test_tc_f31_request_endpoints_require_staff(self):
+        for url, method in [
+            (self.detail_url, "get"),
+            (self.approve_url, "post"),
+            (self.reject_url, "post"),
+        ]:
+            res_anon = getattr(self.client, method)(url)
+            self.assertEqual(res_anon.status_code, 302)
+            self.assertIn(reverse("dashboard_login"), res_anon.url)
+
+        self.client.force_login(self.regular_user)
+        for url, method in [
+            (self.detail_url, "get"),
+            (self.approve_url, "post"),
+            (self.reject_url, "post"),
+        ]:
+            res_non_staff = getattr(self.client, method)(url)
+            self.assertEqual(res_non_staff.status_code, 403)
+
+    def test_tc_f32_non_existent_request_returns_404(self):
+        self.client.force_login(self.staff_user)
+        invalid_id = 999999
+        self.assertEqual(
+            self.client.get(
+                reverse("dashboard_request_detail", kwargs={"request_id": invalid_id})
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("dashboard_request_approve", kwargs={"request_id": invalid_id})
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("dashboard_request_reject", kwargs={"request_id": invalid_id})
+            ).status_code,
+            404,
+        )
+
+    def test_tc_f33_approve_and_reject_non_pending_return_400(self):
+        self.client.force_login(self.staff_user)
+        self.update_request.status = UpdateRequest.Status.APPROVED
+        self.update_request.save()
+
+        res_app = self.client.post(self.approve_url)
+        self.assertEqual(res_app.status_code, 400)
+        self.assertFalse(res_app.json()["ok"])
+
+        res_rej = self.client.post(self.reject_url, {"rejection_note": "ملاحظة"})
+        self.assertEqual(res_rej.status_code, 400)
+        self.assertFalse(res_rej.json()["ok"])
+
+    # --- Success cases ---
+
+    def test_tc_s21_request_detail_returns_diff_and_can_review_flag(self):
+        self.client.force_login(self.staff_user)
+        res = self.client.get(self.detail_url)
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertTrue(data["ok"])
+
+        req_data = data["request"]
+        self.assertTrue(req_data["can_review"])
+        self.assertEqual(req_data["head_national_id"], "954000001")
+
+        diff = req_data["diff"]
+        self.assertTrue(diff["has_changes"])
+        self.assertIn("head_full_name", diff["family_changes"])
+        self.assertIn("housing_status", diff["family_changes"])
+        self.assertEqual(diff["family_changes"]["housing_status"]["old_display"], "خيمة")
+        self.assertEqual(diff["family_changes"]["housing_status"]["new_display"], "مستأجر")
+
+        m_by_nid = {m["national_id"]: m for m in diff["member_diffs"]}
+        self.assertEqual(m_by_nid["974000001"]["change_type"], "modified")
+        self.assertEqual(m_by_nid["974000002"]["change_type"], "new")
+
+    def test_tc_s22_approve_endpoint_migrates_data_and_records_reviewer(self):
+        self.client.force_login(self.staff_user)
+        res = self.client.post(self.approve_url)
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.json()["ok"])
+
+        self.update_request.refresh_from_db()
+        self.family.refresh_from_db()
+        self.assertEqual(self.update_request.status, UpdateRequest.Status.APPROVED)
+        self.assertEqual(self.update_request.reviewed_by, self.staff_user)
+        self.assertIsNotNone(self.update_request.reviewed_at)
+
+        self.assertEqual(self.family.head_full_name, "سمير يوسف علي المعدل")
+        self.assertEqual(self.family.family_size, 5)
+        self.assertEqual(self.family.housing_status, self.housing_rented)
+        self.assertEqual(self.family.last_updated_by, self.staff_user)
+        self.assertEqual(self.family.members.count(), 2)
+
+        # Now detail endpoint shows can_review=False
+        detail_res = self.client.get(self.detail_url)
+        self.assertFalse(detail_res.json()["request"]["can_review"])
+        self.assertEqual(detail_res.json()["request"]["reviewed_by"], self.staff_user.username)
+
+    def test_tc_s23_reject_endpoint_saves_note_and_preserves_family(self):
+        self.client.force_login(self.staff_user)
+        res = self.client.post(
+            self.reject_url, {"rejection_note": "يرجى التأكد من عدد الأفراد"}
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.json()["ok"])
+
+        self.update_request.refresh_from_db()
+        self.family.refresh_from_db()
+        self.assertEqual(self.update_request.status, UpdateRequest.Status.REJECTED)
+        self.assertEqual(
+            self.update_request.rejection_note, "يرجى التأكد من عدد الأفراد"
+        )
+        self.assertEqual(self.update_request.reviewed_by, self.staff_user)
+        self.assertIsNotNone(self.update_request.reviewed_at)
+
+        # Original family untouched
+        self.assertEqual(self.family.head_full_name, "سمير يوسف علي")
+        self.assertEqual(self.family.housing_status, self.housing_tent)
+        self.assertIsNone(self.family.last_updated_by)
+
+    def test_tc_s25_manual_family_update_records_last_updated_by(self):
+        self.client.force_login(self.staff_user)
+        update_url = reverse(
+            "dashboard_family_update", kwargs={"family_id": self.family.id}
+        )
+        res = self.client.post(
+            update_url,
+            {
+                "head_national_id": self.family.head_national_id,
+                "head_full_name": "سمير يوسف علي (تصحيح إداري)",
+                "head_gender": str(self.gender_male.id),
+                "marital_status": str(self.marital_married.id),
+                "mobile_1": "0594000001",
+                "mobile_2": "",
+                "family_size": "4",
+                "housing_status": str(self.housing_tent.id),
+                "spouse_national_id": "964000001",
+                "spouse_full_name": "هالة محمد",
+            },
+        )
+        self.assertEqual(res.status_code, 200)
+        self.family.refresh_from_db()
+        self.assertEqual(self.family.last_updated_by, self.staff_user)
+
+    def test_axis1_family_detail_includes_update_request_id_for_linking(self):
+        self.client.force_login(self.staff_user)
+        detail_url = reverse(
+            "dashboard_family_detail", kwargs={"family_id": self.family.id}
+        )
+        res = self.client.get(detail_url)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(
+            res.json()["family"]["update_request_id"], self.update_request.id
+        )

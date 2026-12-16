@@ -1,6 +1,7 @@
 from functools import wraps
 
 from django.contrib.auth import authenticate, login, logout
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.http import HttpResponseForbidden, JsonResponse
@@ -18,7 +19,13 @@ from .models import (
     SpecialCaseType,
     UpdateRequest,
 )
-from .services import parse_and_validate_admin_family, save_admin_family
+from .services import (
+    approve_update_request,
+    build_request_diff,
+    parse_and_validate_admin_family,
+    reject_update_request,
+    save_admin_family,
+)
 from .views import SESSION_FAMILY_KEY
 
 ADMIN_INVALID_CREDENTIALS_ERROR = (
@@ -129,6 +136,7 @@ def _build_dashboard_context(request):
     elif request_status in (
         UpdateRequest.Status.PENDING,
         UpdateRequest.Status.APPROVED,
+        UpdateRequest.Status.REJECTED,
     ):
         queryset = queryset.filter(update_request__status=request_status)
 
@@ -269,6 +277,11 @@ def dashboard_requests_view(request):
 def _serialize_family_detail(family):
     """Serialize a Family record and its read-only FamilyMembers for the preview modal."""
     status_code, status_label = _get_family_request_status(family)
+    update_request_id = None
+    try:
+        update_request_id = family.update_request.id
+    except UpdateRequest.DoesNotExist:
+        pass
     members_qs = family.members.select_related(
         "injury_type", "special_case_type"
     ).order_by("id")
@@ -352,8 +365,211 @@ def _serialize_family_detail(family):
         "spouse_special_case_notes": family.spouse_special_case_notes,
         "request_status_code": status_code,
         "request_status_label": status_label,
+        "update_request_id": update_request_id,
         "members": members,
     }
+
+
+def _member_statuses_list(member):
+    statuses = []
+    if member.is_orphan:
+        statuses.append("يتيم")
+    if member.is_child:
+        statuses.append("طفل")
+    if member.is_injured:
+        statuses.append("جريح")
+    if member.is_special_case:
+        statuses.append("حالة خاصة")
+    if member.is_martyr:
+        statuses.append("شهيد")
+    return statuses
+
+
+def _member_details_text(member):
+    details = []
+    if member.birth_date:
+        details.append(f"ميلاد: {member.birth_date.isoformat()}")
+    if member.is_injured:
+        inj_type = member.injury_type.name_ar if member.injury_type else ""
+        inj_date = member.injury_date.isoformat() if member.injury_date else ""
+        inj_str = f"إصابة: {inj_type} ({inj_date})"
+        if member.injury_notes:
+            inj_str += f" - {member.injury_notes}"
+        details.append(inj_str)
+    if member.is_martyr:
+        m_date = member.martyrdom_date.isoformat() if member.martyrdom_date else ""
+        details.append(f"استشهاد: {m_date}")
+    if member.is_special_case:
+        sc_type = member.special_case_type.name_ar if member.special_case_type else ""
+        sc_str = f"حالة خاصة: {sc_type}"
+        if member.special_case_notes:
+            sc_str += f" - {member.special_case_notes}"
+        details.append(sc_str)
+    return " | ".join(details)
+
+
+def _serialize_request_detail(update_request):
+    """Serialize an UpdateRequest along with its diff against the original Family."""
+    diff = build_request_diff(update_request.family, update_request)
+
+    serialized_member_diffs = []
+    for item in diff["member_diffs"]:
+        member = item["member"]
+        serialized_member_diffs.append(
+            {
+                "national_id": item["national_id"],
+                "full_name": member.full_name,
+                "change_type": item["change_type"],
+                "statuses": _member_statuses_list(member),
+                "details": _member_details_text(member),
+                "changed_fields": item["changed_fields"],
+            }
+        )
+
+    serialized_removed_members = [
+        {
+            "national_id": rm.national_id,
+            "full_name": rm.full_name,
+            "statuses": _member_statuses_list(rm),
+        }
+        for rm in diff["removed_members"]
+    ]
+
+    return {
+        "id": update_request.id,
+        "status": update_request.status,
+        "status_label": update_request.get_status_display(),
+        "can_review": update_request.status == UpdateRequest.Status.PENDING,
+        "submitted_at": (
+            update_request.submitted_at.strftime("%Y-%m-%d %H:%M")
+            if update_request.submitted_at
+            else ""
+        ),
+        "reviewed_at": (
+            update_request.reviewed_at.strftime("%Y-%m-%d %H:%M")
+            if update_request.reviewed_at
+            else ""
+        ),
+        "reviewed_by": update_request.reviewed_by.username if update_request.reviewed_by else "",
+        "rejection_note": update_request.rejection_note,
+        "head_national_id": update_request.family.head_national_id,
+        "head_full_name": update_request.head_full_name,
+        "head_gender_name": update_request.head_gender.name_ar,
+        "marital_status_code": update_request.marital_status.code,
+        "marital_status_name": update_request.marital_status.name_ar,
+        "mobile_1": update_request.mobile_1,
+        "mobile_2": update_request.mobile_2 or "-",
+        "family_size": update_request.family_size,
+        "housing_status_name": update_request.housing_status.name_ar,
+        "head_is_injured": update_request.head_is_injured,
+        "head_injury_date": (
+            update_request.head_injury_date.isoformat()
+            if update_request.head_injury_date
+            else ""
+        ),
+        "head_injury_type_name": (
+            update_request.head_injury_type.name_ar
+            if update_request.head_injury_type
+            else ""
+        ),
+        "head_injury_notes": update_request.head_injury_notes,
+        "head_is_special_case": update_request.head_is_special_case,
+        "head_special_case_type_name": (
+            update_request.head_special_case_type.name_ar
+            if update_request.head_special_case_type
+            else ""
+        ),
+        "head_special_case_notes": update_request.head_special_case_notes,
+        "spouse_national_id": update_request.spouse_national_id or "-",
+        "spouse_full_name": update_request.spouse_full_name or "-",
+        "spouse_is_injured": update_request.spouse_is_injured,
+        "spouse_injury_date": (
+            update_request.spouse_injury_date.isoformat()
+            if update_request.spouse_injury_date
+            else ""
+        ),
+        "spouse_injury_type_name": (
+            update_request.spouse_injury_type.name_ar
+            if update_request.spouse_injury_type
+            else ""
+        ),
+        "spouse_injury_notes": update_request.spouse_injury_notes,
+        "spouse_is_martyr": update_request.spouse_is_martyr,
+        "spouse_martyrdom_date": (
+            update_request.spouse_martyrdom_date.isoformat()
+            if update_request.spouse_martyrdom_date
+            else ""
+        ),
+        "spouse_is_special_case": update_request.spouse_is_special_case,
+        "spouse_special_case_type_name": (
+            update_request.spouse_special_case_type.name_ar
+            if update_request.spouse_special_case_type
+            else ""
+        ),
+        "spouse_special_case_notes": update_request.spouse_special_case_notes,
+        "diff": {
+            "has_changes": diff["has_changes"],
+            "family_changes": diff["family_changes"],
+            "member_diffs": serialized_member_diffs,
+            "removed_members": serialized_removed_members,
+        },
+    }
+
+
+@staff_required
+def dashboard_request_detail_view(request, request_id):
+    """Return full UpdateRequest details and diff against original Family as JSON."""
+    update_request = get_object_or_404(
+        UpdateRequest.objects.select_related(
+            "family",
+            "family__head_gender",
+            "family__marital_status",
+            "family__housing_status",
+            "family__head_injury_type",
+            "family__head_special_case_type",
+            "family__spouse_injury_type",
+            "family__spouse_special_case_type",
+            "head_gender",
+            "marital_status",
+            "housing_status",
+            "head_injury_type",
+            "head_special_case_type",
+            "spouse_injury_type",
+            "spouse_special_case_type",
+            "reviewed_by",
+        ),
+        id=request_id,
+    )
+    return JsonResponse({"ok": True, "request": _serialize_request_detail(update_request)})
+
+
+@staff_required
+@require_POST
+def dashboard_request_approve_view(request, request_id):
+    """Approve a pending UpdateRequest and migrate data to Family/FamilyMember."""
+    update_request = get_object_or_404(UpdateRequest, id=request_id)
+    try:
+        approve_update_request(update_request, reviewer=request.user)
+    except ValidationError as exc:
+        return JsonResponse({"ok": False, "errors": [exc.message]}, status=400)
+    return JsonResponse(
+        {"ok": True, "message": "تم قبول طلب التعديل وترحيل البيانات بنجاح."}
+    )
+
+
+@staff_required
+@require_POST
+def dashboard_request_reject_view(request, request_id):
+    """Reject a pending UpdateRequest with an optional note."""
+    update_request = get_object_or_404(UpdateRequest, id=request_id)
+    rejection_note = request.POST.get("rejection_note", "").strip()
+    try:
+        reject_update_request(update_request, reviewer=request.user, note=rejection_note)
+    except ValidationError as exc:
+        return JsonResponse({"ok": False, "errors": [exc.message]}, status=400)
+    return JsonResponse(
+        {"ok": True, "message": "تم رفض طلب التعديل وإرسال الملاحظة للمستفيد."}
+    )
 
 
 @staff_required
@@ -364,7 +580,7 @@ def dashboard_family_create_view(request):
     if errors:
         return JsonResponse({"ok": False, "errors": errors}, status=400)
 
-    created = save_admin_family(cleaned_data, family=None)
+    created = save_admin_family(cleaned_data, family=None, updated_by=request.user)
     created = Family.objects.select_related(
         "head_gender",
         "marital_status",
@@ -406,7 +622,7 @@ def dashboard_family_update_view(request, family_id):
     if errors:
         return JsonResponse({"ok": False, "errors": errors}, status=400)
 
-    updated = save_admin_family(cleaned_data, family=family)
+    updated = save_admin_family(cleaned_data, family=family, updated_by=request.user)
     updated = Family.objects.select_related(
         "head_gender",
         "marital_status",
