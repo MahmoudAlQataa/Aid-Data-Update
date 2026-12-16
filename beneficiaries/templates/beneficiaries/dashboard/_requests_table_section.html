@@ -1,0 +1,77 @@
+<div class="table-meta">
+    <span>إجمالي نتائج التبويب: <strong>{{ total_count }}</strong></span>
+    {% if page_obj.paginator.num_pages > 1 %}
+    <span>صفحة <strong>{{ page_obj.number }}</strong> من <strong>{{ page_obj.paginator.num_pages }}</strong></span>
+    {% endif %}
+</div>
+
+<div class="table-responsive">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>رقم الهوية</th>
+                <th>اسم رب الأسرة</th>
+                <th>الجوال</th>
+                <th>تاريخ التقديم / التحديث</th>
+                <th>حالة الطلب</th>
+                <th>المراجع</th>
+                <th>إجراء</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for req in requests %}
+            <tr>
+                <td class="ltr-cell">{{ req.family.head_national_id }}</td>
+                <td>{{ req.head_full_name }}</td>
+                <td class="ltr-cell">{{ req.mobile_1 }}</td>
+                <td class="ltr-cell">
+                    {% if active_tab == "pending" %}
+                        {{ req.submitted_at|date:"Y-m-d H:i" }}
+                    {% else %}
+                        {{ req.reviewed_at|date:"Y-m-d H:i"|default:req.updated_at|date:"Y-m-d H:i" }}
+                    {% endif %}
+                </td>
+                <td>
+                    <span class="status-badge status-{{ req.status }}">
+                        {{ req.get_status_display }}
+                    </span>
+                </td>
+                <td>
+                    {% if req.reviewed_by %}
+                        {{ req.reviewed_by.username }}
+                    {% else %}
+                        -
+                    {% endif %}
+                </td>
+                <td>
+                    <button
+                        type="button"
+                        class="btn btn-secondary btn-sm preview-request-btn"
+                        data-request-id="{{ req.id }}"
+                    >
+                        معاينة
+                    </button>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="7" class="empty-cell">لا توجد طلبات تعديل تطابق البحث أو الفلتر المحدد.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+{% if page_obj.paginator.num_pages > 1 %}
+<nav class="pagination" aria-label="ترقيم الصفحات">
+    {% if page_obj.has_previous %}
+    <a href="?page={{ page_obj.previous_page_number }}{% if query_string %}&{{ query_string }}{% endif %}" class="btn btn-secondary btn-sm page-link" data-page="{{ page_obj.previous_page_number }}">السابق</a>
+    {% endif %}
+
+    <span>صفحة {{ page_obj.number }} من {{ page_obj.paginator.num_pages }}</span>
+
+    {% if page_obj.has_next %}
+    <a href="?page={{ page_obj.next_page_number }}{% if query_string %}&{{ query_string }}{% endif %}" class="btn btn-secondary btn-sm page-link" data-page="{{ page_obj.next_page_number }}">التالي</a>
+    {% endif %}
+</nav>
+{% endif %}

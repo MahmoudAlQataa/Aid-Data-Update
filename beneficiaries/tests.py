@@ -1522,6 +1522,187 @@ class UpdateRequestTrackingAndStatusModelTests(TestCase):
         self.assertIsNone(req.reviewed_by)
 
 
+class DashboardRequestsListViewTests(TestCase):
+    """Tests for dashboard requests view: auth, tabs, ordering, search, pagination (TASK-13)."""
+
+    def setUp(self):
+        self.gender_male = Gender.objects.get(code="male")
+        self.marital_married = MaritalStatus.objects.get(code="married")
+        self.housing_tent = HousingStatus.objects.get(code="tent")
+        self.staff_user = get_user_model().objects.create_user(
+            username="requests_admin",
+            password="StrongPassword123!",
+            is_staff=True,
+        )
+        self.regular_user = get_user_model().objects.create_user(
+            username="regular_user_req",
+            password="StrongPassword123!",
+            is_staff=False,
+        )
+        self.requests_url = reverse("dashboard_requests")
+
+        # Create families and requests for testing tabs and ordering
+        self.f_pending_old = Family.objects.create(
+            head_national_id="953000001",
+            head_full_name="أحمد علي محمود",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0593000001",
+            family_size=3,
+            housing_status=self.housing_tent,
+        )
+        self.req_pending_old = UpdateRequest.objects.create(
+            family=self.f_pending_old,
+            head_full_name="أحمد علي محمود المعدل",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0593000001",
+            family_size=3,
+            housing_status=self.housing_tent,
+            status=UpdateRequest.Status.PENDING,
+        )
+
+        self.f_pending_new = Family.objects.create(
+            head_national_id="953000002",
+            head_full_name="إبراهيم خليل",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0593000002",
+            family_size=4,
+            housing_status=self.housing_tent,
+        )
+        self.req_pending_new = UpdateRequest.objects.create(
+            family=self.f_pending_new,
+            head_full_name="إبراهيم خليل المعدل",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0593000002",
+            family_size=4,
+            housing_status=self.housing_tent,
+            status=UpdateRequest.Status.PENDING,
+        )
+
+        self.f_approved = Family.objects.create(
+            head_national_id="953000003",
+            head_full_name="كمال حسن",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0593000003",
+            family_size=5,
+            housing_status=self.housing_tent,
+        )
+        self.req_approved = UpdateRequest.objects.create(
+            family=self.f_approved,
+            head_full_name="كمال حسن",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0593000003",
+            family_size=5,
+            housing_status=self.housing_tent,
+            status=UpdateRequest.Status.APPROVED,
+            reviewed_by=self.staff_user,
+            reviewed_at=timezone.now(),
+        )
+
+        self.f_rejected = Family.objects.create(
+            head_national_id="953000004",
+            head_full_name="مصطفى سعيد",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0593000004",
+            family_size=2,
+            housing_status=self.housing_tent,
+        )
+        self.req_rejected = UpdateRequest.objects.create(
+            family=self.f_rejected,
+            head_full_name="مصطفى سعيد",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0593000004",
+            family_size=2,
+            housing_status=self.housing_tent,
+            status=UpdateRequest.Status.REJECTED,
+            rejection_note="بيانات ناقصة",
+            reviewed_by=self.staff_user,
+            reviewed_at=timezone.now(),
+        )
+
+    # --- Failure cases first ---
+
+    def test_tc_f31_dashboard_requests_requires_staff(self):
+        res_anon = self.client.get(self.requests_url)
+        self.assertEqual(res_anon.status_code, 302)
+        self.assertIn(reverse("dashboard_login"), res_anon.url)
+
+        self.client.force_login(self.regular_user)
+        res_non_staff = self.client.get(self.requests_url)
+        self.assertEqual(res_non_staff.status_code, 403)
+
+    # --- Success cases ---
+
+    def test_tc_s19_requests_view_renders_tabs_counts_and_default_pending_ordering(self):
+        self.client.force_login(self.staff_user)
+        res = self.client.get(self.requests_url)
+        self.assertEqual(res.status_code, 200)
+
+        # Navigation bar & sub-tabs presence
+        self.assertContains(res, "جدول الأسر الكلي")
+        self.assertContains(res, "طلبات التعديل")
+        self.assertContains(res, "قيد المراجعة")
+        self.assertContains(res, "المقبولة")
+        self.assertContains(res, "المرفوضة")
+
+        # Context counters
+        counts = res.context["counts"]
+        self.assertEqual(counts["pending"], 2)
+        self.assertEqual(counts["approved"], 1)
+        self.assertEqual(counts["rejected"], 1)
+
+        # Default tab is pending, ordered oldest first (submitted_at asc)
+        reqs = list(res.context["requests"])
+        self.assertEqual(len(reqs), 2)
+        self.assertEqual(reqs[0].id, self.req_pending_old.id)
+        self.assertEqual(reqs[1].id, self.req_pending_new.id)
+
+    def test_tc_s19_approved_and_rejected_tabs_filtration(self):
+        self.client.force_login(self.staff_user)
+
+        res_app = self.client.get(self.requests_url, {"tab": "approved"})
+        self.assertEqual(res_app.status_code, 200)
+        self.assertEqual(res_app.context["active_tab"], "approved")
+        self.assertEqual(len(res_app.context["requests"]), 1)
+        self.assertEqual(res_app.context["requests"][0].id, self.req_approved.id)
+
+        res_rej = self.client.get(self.requests_url, {"tab": "rejected"})
+        self.assertEqual(res_rej.status_code, 200)
+        self.assertEqual(res_rej.context["active_tab"], "rejected")
+        self.assertEqual(len(res_rej.context["requests"]), 1)
+        self.assertEqual(res_rej.context["requests"][0].id, self.req_rejected.id)
+
+    def test_tc_s20_requests_live_search_and_ajax_response(self):
+        self.client.force_login(self.staff_user)
+
+        # Search by national ID
+        res_id = self.client.get(self.requests_url, {"tab": "pending", "q": "953000001"})
+        self.assertEqual(len(res_id.context["requests"]), 1)
+        self.assertEqual(res_id.context["requests"][0].id, self.req_pending_old.id)
+
+        # Search by name
+        res_name = self.client.get(self.requests_url, {"tab": "pending", "q": "إبراهيم"})
+        self.assertEqual(len(res_name.context["requests"]), 1)
+        self.assertEqual(res_name.context["requests"][0].id, self.req_pending_new.id)
+
+        # AJAX partial table render
+        res_ajax = self.client.get(
+            self.requests_url,
+            {"tab": "pending", "q": "953000001"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(res_ajax.status_code, 200)
+        self.assertContains(res_ajax, "953000001")
+        self.assertNotContains(res_ajax, "<!DOCTYPE html>")
+
+
 class RequestProcessingServicesAndReviewRejectionTests(TestCase):
     """Tests for diff, approve, reject services and beneficiary rejection/resubmit flow (TASK-12)."""
 

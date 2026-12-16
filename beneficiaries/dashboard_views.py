@@ -175,6 +175,97 @@ def _build_dashboard_context(request):
     }
 
 
+def _build_requests_context(request):
+    """Filter, tabulate, search, and paginate UpdateRequest records for the admin requests table."""
+    active_tab = request.GET.get("tab", UpdateRequest.Status.PENDING).strip()
+    valid_tabs = [
+        UpdateRequest.Status.PENDING,
+        UpdateRequest.Status.APPROVED,
+        UpdateRequest.Status.REJECTED,
+    ]
+    if active_tab not in valid_tabs:
+        active_tab = UpdateRequest.Status.PENDING
+
+    # Counters across all tabs
+    pending_count = UpdateRequest.objects.filter(
+        status=UpdateRequest.Status.PENDING
+    ).count()
+    approved_count = UpdateRequest.objects.filter(
+        status=UpdateRequest.Status.APPROVED
+    ).count()
+    rejected_count = UpdateRequest.objects.filter(
+        status=UpdateRequest.Status.REJECTED
+    ).count()
+
+    base_qs = UpdateRequest.objects.select_related("family", "reviewed_by")
+
+    # Tab ordering: pending -> oldest first (submitted_at asc), others -> newest reviewed first (-reviewed_at, -id)
+    if active_tab == UpdateRequest.Status.PENDING:
+        base_qs = base_qs.filter(status=UpdateRequest.Status.PENDING).order_by(
+            "submitted_at", "id"
+        )
+    elif active_tab == UpdateRequest.Status.APPROVED:
+        base_qs = base_qs.filter(status=UpdateRequest.Status.APPROVED).order_by(
+            "-reviewed_at", "-id"
+        )
+    else:
+        base_qs = base_qs.filter(status=UpdateRequest.Status.REJECTED).order_by(
+            "-reviewed_at", "-id"
+        )
+
+    # Search filter
+    query = request.GET.get("q", "").strip()
+    if query:
+        if query.isdigit():
+            base_qs = base_qs.filter(
+                Q(family__head_national_id__startswith=query)
+                | Q(spouse_national_id__startswith=query)
+            )
+        else:
+            base_qs = base_qs.filter(
+                Q(head_full_name__icontains=query)
+                | Q(spouse_full_name__icontains=query)
+            )
+
+    paginator = Paginator(base_qs, DASHBOARD_PAGE_SIZE)
+    page_number = request.GET.get("page")
+    page_obj = paginator.get_page(page_number)
+
+    query_params = request.GET.copy()
+    query_params.pop("page", None)
+
+    return {
+        "page_obj": page_obj,
+        "requests": page_obj.object_list,
+        "total_count": paginator.count,
+        "active_tab": active_tab,
+        "counts": {
+            "pending": pending_count,
+            "approved": approved_count,
+            "rejected": rejected_count,
+        },
+        "query": query,
+        "query_string": query_params.urlencode(),
+    }
+
+
+@staff_required
+def dashboard_requests_view(request):
+    """Display the admin requests management page with tabs, live search, and pagination."""
+    context = _build_requests_context(request)
+    if request.headers.get("x-requested-with") == "XMLHttpRequest":
+        return render(
+            request,
+            "beneficiaries/dashboard/_requests_table_section.html",
+            context,
+        )
+    return render(
+        request,
+        "beneficiaries/dashboard/requests.html",
+        context,
+    )
+
+
 def _serialize_family_detail(family):
     """Serialize a Family record and its read-only FamilyMembers for the preview modal."""
     status_code, status_label = _get_family_request_status(family)

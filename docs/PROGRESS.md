@@ -6,8 +6,8 @@
 
 ## الحالة الحالية
 
-- **المرحلة الحالية:** تم إتمام `TASK-11` و `TASK-12` (خدمات معالجة الطلبات: القبول والرفض والمقارنة وعرض ملاحظة الرفض للمستفيد) ضمن المحور الثاني للمرحلة الثانية.
-- **نطاق التركيز الحالي:** التجهيز لتنفيذ `TASK-13` (واجهة جدول طلبات التعديل والتنقل والتبويبات والبحث اللحظي).
+- **المرحلة الحالية:** تم إتمام `TASK-11` و `TASK-12` و `TASK-13` (واجهة جدول طلبات التعديل والتنقل والتبويبات والبحث اللحظي) ضمن المحور الثاني للمرحلة الثانية.
+- **نطاق التركيز الحالي:** التجهيز لتنفيذ `TASK-14` (نافذة معاينة ومراجعة الطلبات والربط بين الواجهتين والاختبارات الشاملة).
 
 ### حالة تخطيط المرحلة الثانية (Phase 2 — لوحة تحكم الأدمن)
 
@@ -132,6 +132,13 @@
 - **ما تم إنجازه:** بناء دالة حساب الفروقات `build_request_diff`، ودالة قبول الطلب `approve_update_request` (ترحيل كامل البيانات إلى `Family` واستبدال `FamilyMember` بـ `UpdateRequestMember` وتحديث `last_updated_by` و`reviewed_by` داخل `@transaction.atomic`)، ودالة رفض الطلب `reject_update_request` (حفظ الملاحظة والمراجع دون المساس بـ `Family`) في `beneficiaries/services.py`. وتحديث `save_update_request` لتصفير الملاحظة والمراجع وإعادة الحالة لـ `pending`. وتحديث `review_view` و`review.html` لعرض شارة `مرفوض — يرجى التعديل` وتنبيه الملاحظة وإتاحة إعادة الإرسال. وإضافة 5 اختبارات وحدة وتكامل (`RequestProcessingServicesAndReviewRejectionTests`) تغطي `TC-F33` و`TC-S21` و`TC-S22` و`TC-S23` و`TC-S24`.
 - **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 66 tests — OK).
 - **Commit:** `feat(services): implement diff, approve, reject, and rejection banner (TASK-12)`
+
+### [TASK-13] — واجهة جدول طلبات التعديل والتنقل والتبويبات والبحث اللحظي
+
+- **التاريخ:** 2026-12-16
+- **ما تم إنجازه:** إنشاء المسار والعرض المخصص لجدول طلبات التعديل `dashboard_requests_view` على `/dashboard/requests/` المحمي بـ `staff_required` في `beneficiaries/dashboard_views.py` و `beneficiaries/urls.py`. وإضافة شريط التنقل العلوي الموحد في لوحة الأدمن للتبديل بين "جدول الأسر الكلي" و"طلبات التعديل" في `index.html` و`requests.html`. وتطبيق التبويبات الثلاثة والعدادات (`pending`, `approved`, `rejected`)، والترتيب التلقائي (الأقدم أولاً لقيد المراجعة، والأحدث مراجعة للمقبولة والمرفوضة)، والترقيم (50 سجلاً)، والبحث اللحظي واستجابات AJAX الجزئية عبر `_requests_table_section.html`. وإضافة 4 اختبارات وحد تكامل (`DashboardRequestsListViewTests`) تغطي `TC-F31` و`TC-S19` و`TC-S20`.
+- **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 70 tests — OK).
+- **Commit:** `feat(dashboard): add requests list view, nav bar, tabs, live search, and tests (TASK-13)`
 
 ---
 
