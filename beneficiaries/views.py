@@ -125,6 +125,11 @@ def review_view(request):
         status_label = "لم يقدم بعد"
 
     is_readonly = status_code == UpdateRequest.Status.APPROVED
+    rejection_note = (
+        update_request.rejection_note
+        if (update_request is not None and status_code == UpdateRequest.Status.REJECTED)
+        else ""
+    )
     errors = []
 
     if request.method == "POST":
@@ -150,6 +155,7 @@ def review_view(request):
         "status_code": status_code,
         "status_label": status_label,
         "is_readonly": is_readonly,
+        "rejection_note": rejection_note,
         "errors": errors,
         "genders": Gender.objects.filter(is_active=True),
         "marital_statuses": MaritalStatus.objects.filter(is_active=True),

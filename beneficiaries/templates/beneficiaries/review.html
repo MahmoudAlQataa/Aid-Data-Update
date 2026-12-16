@@ -41,6 +41,11 @@
         color: var(--success-text);
         border: 1px solid var(--success-border);
     }
+    .badge-rejected {
+        background-color: var(--danger-bg);
+        color: #991b1b;
+        border: 1px solid var(--danger-border);
+    }
     .section-title {
         font-size: 1.1rem;
         margin: 0 0 1rem;
@@ -124,6 +129,15 @@
     {% if is_readonly %}
     <div class="alert alert-info" role="status">
         تم قبول طلبك واعتماد البيانات. جميع الحقول معروضة للقراءة فقط، وفي حال الحاجة لأي تعديل يرجى التواصل مع المسؤول.
+    </div>
+    {% endif %}
+
+    {% if status_code == "rejected" %}
+    <div class="alert alert-error" id="rejection-note-banner" role="alert">
+        <strong>تم رفض الطلب — يرجى مراجعة الملاحظة وتعديل البيانات ثم إعادة الإرسال:</strong>
+        {% if rejection_note %}
+        <p style="margin: 0.45rem 0 0;">{{ rejection_note }}</p>
+        {% endif %}
     </div>
     {% endif %}
 

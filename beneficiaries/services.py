@@ -3,9 +3,11 @@ from types import SimpleNamespace
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.utils import timezone
 
 from .models import (
     Family,
+    FamilyMember,
     Gender,
     HousingStatus,
     InjuryType,
@@ -471,9 +473,196 @@ def save_update_request(family, cleaned_data):
         defaults={
             **cleaned_data,
             "status": UpdateRequest.Status.PENDING,
+            "rejection_note": "",
+            "reviewed_by": None,
+            "reviewed_at": None,
         },
     )
     update_request.members.all().delete()
     for member in members_data:
         UpdateRequestMember.objects.create(update_request=update_request, **member)
     return update_request
+
+
+FAMILY_DIFF_FIELDS = [
+    ("head_full_name", "اسم رب الأسرة رباعي", "text"),
+    ("head_gender", "الجنس", "fk"),
+    ("marital_status", "الحالة الاجتماعية", "fk"),
+    ("mobile_1", "رقم الجوال 1", "text"),
+    ("mobile_2", "رقم الجوال 2", "text"),
+    ("family_size", "عدد الأفراد", "int"),
+    ("housing_status", "وضع السكن", "fk"),
+    ("head_is_injured", "رب الأسرة جريح", "bool"),
+    ("head_injury_date", "تاريخ إصابة رب الأسرة", "date"),
+    ("head_injury_type", "نوع إصابة رب الأسرة", "fk"),
+    ("head_injury_notes", "وصف إصابة رب الأسرة", "text"),
+    ("head_is_special_case", "رب الأسرة حالة خاصة", "bool"),
+    ("head_special_case_type", "نوع الحالة الخاصة لرب الأسرة", "fk"),
+    ("head_special_case_notes", "وصف الحالة الخاصة لرب الأسرة", "text"),
+    ("spouse_national_id", "رقم هوية الزوج/الزوجة", "text"),
+    ("spouse_full_name", "اسم الزوج/الزوجة", "text"),
+    ("spouse_is_injured", "الزوج/الزوجة جريح", "bool"),
+    ("spouse_injury_date", "تاريخ إصابة الزوج/الزوجة", "date"),
+    ("spouse_injury_type", "نوع إصابة الزوج/الزوجة", "fk"),
+    ("spouse_injury_notes", "وصف إصابة الزوج/الزوجة", "text"),
+    ("spouse_is_martyr", "الزوج/الزوجة شهيد", "bool"),
+    ("spouse_martyrdom_date", "تاريخ استشهاد الزوج/الزوجة", "date"),
+    ("spouse_is_special_case", "الزوج/الزوجة حالة خاصة", "bool"),
+    ("spouse_special_case_type", "نوع الحالة الخاصة للزوج/الزوجة", "fk"),
+    ("spouse_special_case_notes", "وصف الحالة الخاصة للزوج/الزوجة", "text"),
+]
+
+MEMBER_DIFF_FIELDS = [
+    ("full_name", "اسم الفرد", "text"),
+    ("is_orphan", "يتيم", "bool"),
+    ("is_child", "طفل", "bool"),
+    ("birth_date", "تاريخ الميلاد", "date"),
+    ("is_injured", "جريح", "bool"),
+    ("injury_date", "تاريخ الإصابة", "date"),
+    ("injury_type", "نوع الإصابة", "fk"),
+    ("injury_notes", "وصف الإصابة", "text"),
+    ("is_martyr", "شهيد", "bool"),
+    ("martyrdom_date", "تاريخ الاستشهاد", "date"),
+    ("is_special_case", "حالة خاصة", "bool"),
+    ("special_case_type", "نوع الحالة الخاصة", "fk"),
+    ("special_case_notes", "وصف الحالة الخاصة", "text"),
+]
+
+BASE_FAMILY_COPY_FIELDS = [field for field, _, _ in FAMILY_DIFF_FIELDS]
+BASE_MEMBER_COPY_FIELDS = ["national_id"] + [field for field, _, _ in MEMBER_DIFF_FIELDS]
+
+
+def _extract_comparable_and_display(obj, field, field_type):
+    if field_type == "fk":
+        fk_id = getattr(obj, f"{field}_id")
+        fk_obj = getattr(obj, field)
+        return fk_id, (fk_obj.name_ar if fk_obj else "-")
+    val = getattr(obj, field)
+    if field_type == "bool":
+        return bool(val), ("نعم" if val else "لا")
+    if field_type == "date":
+        return val, (val.isoformat() if val else "-")
+    if field_type == "int":
+        return val, (str(val) if val is not None else "-")
+    normalized = (val or "").strip() if isinstance(val, str) else (val or "")
+    return normalized, (normalized if normalized else "-")
+
+
+def _compute_field_changes(old_obj, new_obj, field_specs):
+    changes = {}
+    for field, label, field_type in field_specs:
+        old_val, old_disp = _extract_comparable_and_display(old_obj, field, field_type)
+        new_val, new_disp = _extract_comparable_and_display(new_obj, field, field_type)
+        if old_val != new_val:
+            changes[field] = {
+                "label": label,
+                "old_value": old_val,
+                "new_value": new_val,
+                "old_display": old_disp,
+                "new_display": new_disp,
+            }
+    return changes
+
+
+def build_request_diff(family, update_request):
+    """Compare original Family/FamilyMember against UpdateRequest/UpdateRequestMember."""
+    family_changes = _compute_field_changes(family, update_request, FAMILY_DIFF_FIELDS)
+
+    orig_members = {
+        m.national_id: m
+        for m in family.members.select_related("injury_type", "special_case_type").all()
+    }
+    req_members = list(
+        update_request.members.select_related("injury_type", "special_case_type").order_by("id")
+    )
+
+    member_diffs = []
+    seen_nids = set()
+    for req_member in req_members:
+        seen_nids.add(req_member.national_id)
+        orig_member = orig_members.get(req_member.national_id)
+        if orig_member is None:
+            member_diffs.append(
+                {
+                    "member": req_member,
+                    "national_id": req_member.national_id,
+                    "change_type": "new",
+                    "changed_fields": {},
+                }
+            )
+        else:
+            changed_fields = _compute_field_changes(
+                orig_member, req_member, MEMBER_DIFF_FIELDS
+            )
+            member_diffs.append(
+                {
+                    "member": req_member,
+                    "national_id": req_member.national_id,
+                    "change_type": "modified" if changed_fields else "unchanged",
+                    "changed_fields": changed_fields,
+                }
+            )
+
+    removed_members = [
+        m for nid, m in orig_members.items() if nid not in seen_nids
+    ]
+
+    has_changes = bool(
+        family_changes
+        or removed_members
+        or any(item["change_type"] != "unchanged" for item in member_diffs)
+    )
+    return {
+        "family_changes": family_changes,
+        "member_diffs": member_diffs,
+        "removed_members": removed_members,
+        "has_changes": has_changes,
+    }
+
+
+@transaction.atomic
+def approve_update_request(update_request, reviewer):
+    """Approve a pending UpdateRequest, migrate its data to Family/FamilyMember, and record reviewer."""
+    locked_req = (
+        UpdateRequest.objects.select_for_update()
+        .select_related("family")
+        .get(pk=update_request.pk)
+    )
+    if locked_req.status != UpdateRequest.Status.PENDING:
+        raise ValidationError("لا يمكن قبول طلب ليس في حالة قيد المراجعة.")
+
+    family = locked_req.family
+    for field in BASE_FAMILY_COPY_FIELDS:
+        setattr(family, field, getattr(locked_req, field))
+    family.last_updated_by = reviewer
+    family.save()
+
+    family.members.all().delete()
+    new_members = []
+    for req_member in locked_req.members.order_by("id"):
+        member_kwargs = {field: getattr(req_member, field) for field in BASE_MEMBER_COPY_FIELDS}
+        new_members.append(FamilyMember(family=family, **member_kwargs))
+    if new_members:
+        FamilyMember.objects.bulk_create(new_members)
+
+    locked_req.status = UpdateRequest.Status.APPROVED
+    locked_req.rejection_note = ""
+    locked_req.reviewed_by = reviewer
+    locked_req.reviewed_at = timezone.now()
+    locked_req.save()
+    return locked_req
+
+
+@transaction.atomic
+def reject_update_request(update_request, reviewer, note=""):
+    """Reject a pending UpdateRequest with an optional note without modifying Family."""
+    locked_req = UpdateRequest.objects.select_for_update().get(pk=update_request.pk)
+    if locked_req.status != UpdateRequest.Status.PENDING:
+        raise ValidationError("لا يمكن رفض طلب ليس في حالة قيد المراجعة.")
+
+    locked_req.status = UpdateRequest.Status.REJECTED
+    locked_req.rejection_note = (note or "").strip()
+    locked_req.reviewed_by = reviewer
+    locked_req.reviewed_at = timezone.now()
+    locked_req.save()
+    return locked_req

@@ -6,8 +6,8 @@
 
 ## الحالة الحالية
 
-- **المرحلة الحالية:** تم إتمام `TASK-11` (تحديث نماذج قاعدة البيانات والترحيلات وتتبع المسؤول) ضمن المحور الثاني للمرحلة الثانية.
-- **نطاق التركيز الحالي:** التجهيز لتنفيذ `TASK-12` (تطوير خدمات معالجة الطلبات والقبول والرفض والفرق وعرض التنبيه للمستفيد).
+- **المرحلة الحالية:** تم إتمام `TASK-11` و `TASK-12` (خدمات معالجة الطلبات: القبول والرفض والمقارنة وعرض ملاحظة الرفض للمستفيد) ضمن المحور الثاني للمرحلة الثانية.
+- **نطاق التركيز الحالي:** التجهيز لتنفيذ `TASK-13` (واجهة جدول طلبات التعديل والتنقل والتبويبات والبحث اللحظي).
 
 ### حالة تخطيط المرحلة الثانية (Phase 2 — لوحة تحكم الأدمن)
 
@@ -125,6 +125,13 @@
 - **ما تم إنجازه:** تحديث `beneficiaries/models.py` لإضافة حالة `REJECTED = "rejected", "مرفوض — يرجى التعديل"` وحقول `rejection_note` و`reviewed_by` و`reviewed_at` إلى `UpdateRequest`، وإضافة حقل `last_updated_by` إلى `Family`، وإنشاء وتطبيق الترحيل `beneficiaries/migrations/0005_family_last_updated_by_updaterequest_rejection_note_and_more.py`، وإضافة 3 اختبارات وحدة (`UpdateRequestTrackingAndStatusModelTests`) في `beneficiaries/tests.py` لتأكيد حالات الطلب وحقول التتبع وسلوك `SET_NULL`.
 - **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 61 tests — OK).
 - **Commit:** `feat(models): add rejected status and admin tracking fields (TASK-11)`
+
+### [TASK-12] — خدمات معالجة الطلبات والقبول والرفض والفرق وعرض التنبيه للمستفيد
+
+- **التاريخ:** 2026-12-16
+- **ما تم إنجازه:** بناء دالة حساب الفروقات `build_request_diff`، ودالة قبول الطلب `approve_update_request` (ترحيل كامل البيانات إلى `Family` واستبدال `FamilyMember` بـ `UpdateRequestMember` وتحديث `last_updated_by` و`reviewed_by` داخل `@transaction.atomic`)، ودالة رفض الطلب `reject_update_request` (حفظ الملاحظة والمراجع دون المساس بـ `Family`) في `beneficiaries/services.py`. وتحديث `save_update_request` لتصفير الملاحظة والمراجع وإعادة الحالة لـ `pending`. وتحديث `review_view` و`review.html` لعرض شارة `مرفوض — يرجى التعديل` وتنبيه الملاحظة وإتاحة إعادة الإرسال. وإضافة 5 اختبارات وحدة وتكامل (`RequestProcessingServicesAndReviewRejectionTests`) تغطي `TC-F33` و`TC-S21` و`TC-S22` و`TC-S23` و`TC-S24`.
+- **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 66 tests — OK).
+- **Commit:** `feat(services): implement diff, approve, reject, and rejection banner (TASK-12)`
 
 ---
 

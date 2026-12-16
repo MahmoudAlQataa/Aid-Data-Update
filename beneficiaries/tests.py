@@ -24,6 +24,11 @@ from .models import (
     UpdateRequest,
     UpdateRequestMember,
 )
+from .services import (
+    approve_update_request,
+    build_request_diff,
+    reject_update_request,
+)
 from .validators import (
     validate_child_age,
     validate_mobile_last4,
@@ -1515,3 +1520,187 @@ class UpdateRequestTrackingAndStatusModelTests(TestCase):
         req.refresh_from_db()
         self.assertIsNone(self.family.last_updated_by)
         self.assertIsNone(req.reviewed_by)
+
+
+class RequestProcessingServicesAndReviewRejectionTests(TestCase):
+    """Tests for diff, approve, reject services and beneficiary rejection/resubmit flow (TASK-12)."""
+
+    def setUp(self):
+        self.gender_male = Gender.objects.get(code="male")
+        self.marital_married = MaritalStatus.objects.get(code="married")
+        self.housing_tent = HousingStatus.objects.get(code="tent")
+        self.housing_rented = HousingStatus.objects.get(code="rented")
+        self.injury_burns = InjuryType.objects.get(code="burns")
+        self.reviewer = get_user_model().objects.create_user(
+            username="reviewer_2",
+            password="StrongPassword123!",
+            is_staff=True,
+        )
+        self.family = Family.objects.create(
+            head_national_id="952000001",
+            head_full_name="خالد سمير حسن",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0595200001",
+            family_size=4,
+            housing_status=self.housing_tent,
+            spouse_national_id="962000001",
+            spouse_full_name="منى علي",
+        )
+        self.orig_member_1 = FamilyMember.objects.create(
+            family=self.family,
+            national_id="972000001",
+            full_name="سعيد خالد سمير",
+            is_child=True,
+            birth_date=date(2018, 5, 1),
+        )
+        self.orig_member_removed = FamilyMember.objects.create(
+            family=self.family,
+            national_id="972000002",
+            full_name="ليلى خالد سمير",
+            is_child=True,
+            birth_date=date(2020, 3, 10),
+        )
+
+        self.update_request = UpdateRequest.objects.create(
+            family=self.family,
+            head_full_name="خالد سمير حسن المعدل",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0595200001",
+            family_size=5,
+            housing_status=self.housing_rented,
+            spouse_national_id="962000001",
+            spouse_full_name="منى علي",
+            status=UpdateRequest.Status.PENDING,
+        )
+        # Modified member (matches orig_member_1 by national_id)
+        UpdateRequestMember.objects.create(
+            update_request=self.update_request,
+            national_id="972000001",
+            full_name="سعيد خالد سمير",
+            is_child=True,
+            is_injured=True,
+            birth_date=date(2018, 5, 1),
+            injury_date=date(2024, 1, 15),
+            injury_type=self.injury_burns,
+        )
+        # New member
+        UpdateRequestMember.objects.create(
+            update_request=self.update_request,
+            national_id="972000003",
+            full_name="ياسين خالد سمير",
+            is_child=True,
+            birth_date=date(2022, 7, 20),
+        )
+
+    # --- Failure cases first ---
+
+    def test_tc_f33_approve_and_reject_fail_when_request_not_pending(self):
+        self.update_request.status = UpdateRequest.Status.APPROVED
+        self.update_request.save()
+        with self.assertRaises(ValidationError):
+            approve_update_request(self.update_request, self.reviewer)
+        with self.assertRaises(ValidationError):
+            reject_update_request(self.update_request, self.reviewer, "ملاحظة")
+
+        self.update_request.status = UpdateRequest.Status.REJECTED
+        self.update_request.save()
+        with self.assertRaises(ValidationError):
+            approve_update_request(self.update_request, self.reviewer)
+        with self.assertRaises(ValidationError):
+            reject_update_request(self.update_request, self.reviewer, "ملاحظة")
+
+    # --- Success cases ---
+
+    def test_tc_s21_build_request_diff_identifies_family_and_member_changes(self):
+        diff = build_request_diff(self.family, self.update_request)
+        self.assertTrue(diff["has_changes"])
+        self.assertIn("head_full_name", diff["family_changes"])
+        self.assertIn("family_size", diff["family_changes"])
+        self.assertIn("housing_status", diff["family_changes"])
+        self.assertEqual(diff["family_changes"]["housing_status"]["old_display"], "خيمة")
+        self.assertEqual(diff["family_changes"]["housing_status"]["new_display"], "مستأجر")
+        self.assertNotIn("mobile_1", diff["family_changes"])
+
+        by_nid = {item["national_id"]: item for item in diff["member_diffs"]}
+        self.assertEqual(by_nid["972000001"]["change_type"], "modified")
+        self.assertIn("is_injured", by_nid["972000001"]["changed_fields"])
+        self.assertEqual(by_nid["972000003"]["change_type"], "new")
+        self.assertEqual([m.national_id for m in diff["removed_members"]], ["972000002"])
+
+    def test_tc_s22_approve_update_request_migrates_data_atomically(self):
+        approved = approve_update_request(self.update_request, self.reviewer)
+        self.family.refresh_from_db()
+
+        self.assertEqual(approved.status, UpdateRequest.Status.APPROVED)
+        self.assertEqual(approved.reviewed_by, self.reviewer)
+        self.assertIsNotNone(approved.reviewed_at)
+
+        self.assertEqual(self.family.head_full_name, "خالد سمير حسن المعدل")
+        self.assertEqual(self.family.family_size, 5)
+        self.assertEqual(self.family.housing_status, self.housing_rented)
+        self.assertEqual(self.family.last_updated_by, self.reviewer)
+
+        family_nids = list(self.family.members.order_by("national_id").values_list("national_id", flat=True))
+        self.assertEqual(family_nids, ["972000001", "972000003"])
+        updated_m1 = self.family.members.get(national_id="972000001")
+        self.assertTrue(updated_m1.is_injured)
+        self.assertEqual(updated_m1.injury_type, self.injury_burns)
+
+    def test_tc_s23_reject_update_request_preserves_draft_and_original_family(self):
+        rejected = reject_update_request(
+            self.update_request, self.reviewer, "  يرجى إرفاق بيانات الطفل بشكل صحيح  "
+        )
+        self.family.refresh_from_db()
+
+        self.assertEqual(rejected.status, UpdateRequest.Status.REJECTED)
+        self.assertEqual(rejected.rejection_note, "يرجى إرفاق بيانات الطفل بشكل صحيح")
+        self.assertEqual(rejected.reviewed_by, self.reviewer)
+        self.assertIsNotNone(rejected.reviewed_at)
+        self.assertEqual(rejected.members.count(), 2)
+
+        # Original family and members remain untouched
+        self.assertEqual(self.family.head_full_name, "خالد سمير حسن")
+        self.assertEqual(self.family.housing_status, self.housing_tent)
+        self.assertIsNone(self.family.last_updated_by)
+        self.assertEqual(self.family.members.count(), 2)
+
+    def test_tc_s24_beneficiary_sees_rejection_note_and_resubmits_to_pending(self):
+        reject_update_request(
+            self.update_request, self.reviewer, "يرجى تصحيح عدد الأفراد"
+        )
+        session = self.client.session
+        session[SESSION_FAMILY_KEY] = self.family.id
+        session.save()
+
+        get_res = self.client.get(reverse("review"))
+        self.assertEqual(get_res.status_code, 200)
+        self.assertContains(get_res, "مرفوض — يرجى التعديل")
+        self.assertContains(get_res, "يرجى تصحيح عدد الأفراد")
+        self.assertContains(get_res, 'id="rejection-note-banner"')
+        self.assertContains(get_res, "خالد سمير حسن المعدل")
+
+        post_res = self.client.post(
+            reverse("review"),
+            {
+                "head_full_name": "خالد سمير حسن بعد التصحيح",
+                "head_gender": str(self.gender_male.id),
+                "marital_status": str(self.marital_married.id),
+                "mobile_1": "0595200001",
+                "mobile_2": "",
+                "family_size": "4",
+                "housing_status": str(self.housing_rented.id),
+                "spouse_national_id": "962000001",
+                "spouse_full_name": "منى علي",
+                "member_count": "0",
+            },
+        )
+        self.assertRedirects(post_res, reverse("review"))
+
+        self.update_request.refresh_from_db()
+        self.assertEqual(self.update_request.status, UpdateRequest.Status.PENDING)
+        self.assertEqual(self.update_request.rejection_note, "")
+        self.assertIsNone(self.update_request.reviewed_by)
+        self.assertIsNone(self.update_request.reviewed_at)
+        self.assertEqual(self.update_request.head_full_name, "خالد سمير حسن بعد التصحيح")
