@@ -11,6 +11,7 @@ from django.db import IntegrityError
 from django.db.models.deletion import ProtectedError
 from django.test import Client, TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from .models import (
     Family,
@@ -1429,3 +1430,88 @@ class DashboardFamilyCreateTests(TestCase):
         dash_after = self.client.get(self.dashboard_url)
         self.assertContains(dash_after, "950000002")
         self.assertContains(dash_after, "سامر جمال عبد الله")
+
+
+class UpdateRequestTrackingAndStatusModelTests(TestCase):
+    """Unit tests for UpdateRequest status choices and admin tracking fields (TASK-11)."""
+
+    def setUp(self):
+        self.gender_male = Gender.objects.get(code="male")
+        self.marital_married = MaritalStatus.objects.get(code="married")
+        self.housing_tent = HousingStatus.objects.get(code="tent")
+        self.staff_user = get_user_model().objects.create_user(
+            username="reviewer_admin",
+            password="StrongPassword123!",
+            is_staff=True,
+        )
+        self.family = Family.objects.create(
+            head_national_id="951000001",
+            head_full_name="طارق محمود صالح",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0595100001",
+            family_size=4,
+            housing_status=self.housing_tent,
+            spouse_national_id="961000001",
+            spouse_full_name="ريم حسن",
+        )
+
+    def test_invalid_update_request_status_fails_validation(self):
+        req = UpdateRequest(
+            family=self.family,
+            head_full_name=self.family.head_full_name,
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1=self.family.mobile_1,
+            family_size=self.family.family_size,
+            housing_status=self.housing_tent,
+            spouse_national_id=self.family.spouse_national_id,
+            spouse_full_name=self.family.spouse_full_name,
+            status="invalid_status",
+        )
+        with self.assertRaises(ValidationError):
+            req.full_clean()
+
+    def test_update_request_status_choices_include_rejected(self):
+        choices = dict(UpdateRequest.Status.choices)
+        self.assertEqual(choices["pending"], "قيد المراجعة")
+        self.assertEqual(choices["approved"], "تم قبوله")
+        self.assertEqual(choices["rejected"], "مرفوض — يرجى التعديل")
+        self.assertEqual(UpdateRequest.Status.REJECTED, "rejected")
+
+    def test_tracking_fields_on_family_and_update_request_and_set_null_on_user_delete(self):
+        self.assertIsNone(self.family.last_updated_by)
+        self.family.last_updated_by = self.staff_user
+        self.family.save()
+        self.family.refresh_from_db()
+        self.assertEqual(self.family.last_updated_by, self.staff_user)
+
+        now = timezone.now()
+        req = UpdateRequest.objects.create(
+            family=self.family,
+            head_full_name=self.family.head_full_name,
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1=self.family.mobile_1,
+            family_size=self.family.family_size,
+            housing_status=self.housing_tent,
+            spouse_national_id=self.family.spouse_national_id,
+            spouse_full_name=self.family.spouse_full_name,
+            status=UpdateRequest.Status.REJECTED,
+            rejection_note="يرجى تصحيح رقم الجوال الثانوي",
+            reviewed_by=self.staff_user,
+            reviewed_at=now,
+        )
+        req.refresh_from_db()
+        self.assertEqual(req.status, UpdateRequest.Status.REJECTED)
+        self.assertEqual(req.get_status_display(), "مرفوض — يرجى التعديل")
+        self.assertEqual(req.rejection_note, "يرجى تصحيح رقم الجوال الثانوي")
+        self.assertEqual(req.reviewed_by, self.staff_user)
+        self.assertEqual(req.reviewed_at, now)
+
+        # Deleting the staff user should SET_NULL on both fields without deleting records
+        self.staff_user.delete()
+        self.family.refresh_from_db()
+        req.refresh_from_db()
+        self.assertIsNone(self.family.last_updated_by)
+        self.assertIsNone(req.reviewed_by)

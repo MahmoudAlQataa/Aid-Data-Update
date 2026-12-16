@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 
@@ -128,6 +129,13 @@ class Family(BaseFamilyData):
     """Original/approved family record (read-only from beneficiary UI)."""
 
     head_national_id = models.CharField(max_length=9, unique=True, db_index=True)
+    last_updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -145,6 +153,7 @@ class UpdateRequest(BaseFamilyData):
     class Status(models.TextChoices):
         PENDING = "pending", "قيد المراجعة"
         APPROVED = "approved", "تم قبوله"
+        REJECTED = "rejected", "مرفوض — يرجى التعديل"
 
     family = models.OneToOneField(
         Family, on_delete=models.CASCADE, related_name="update_request"
@@ -152,6 +161,15 @@ class UpdateRequest(BaseFamilyData):
     status = models.CharField(
         max_length=20, choices=Status.choices, default=Status.PENDING
     )
+    rejection_note = models.TextField(blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
     submitted_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
