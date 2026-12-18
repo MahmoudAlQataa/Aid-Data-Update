@@ -68,6 +68,7 @@
 | `spouse_is_special_case` | BooleanField | Default=False | هل الزوج حالة خاصة |
 | `spouse_special_case_type` | FK(`SpecialCaseType`) | Null, Blank, Protect | نوع الحالة الخاصة للزوج |
 | `spouse_special_case_notes` | TextField | Blank | وصف الحالة/ملاحظات للزوج (اختياري) |
+| `last_updated_by` | FK(`User`) | Null, Blank, Set_Null | آخر مسؤول قام بتعديل السجل يدوياً |
 | `created_at` | DateTimeField | auto_now_add | تاريخ الإنشاء |
 | `updated_at` | DateTimeField | auto_now | تاريخ آخر تحديث |
 
@@ -99,8 +100,11 @@
 
 ### 4.1 `UpdateRequest` (طلب تعديل الأسرة)
 يحمل نفس حقول `Family` (باستثناء عدم تغيير `head_national_id`) مضافاً إليها حقول تتبع الطلب:
-- `family`: `OneToOneField(Family, on_delete=CASCADE)` *(في MVP لكل أسرة طلب واحد نشط يعرض حالتها: `pending` قيد المراجعة أو `approved` تم قبوله؛ وعند عدم وجود سجل تُعرض الحالة في الواجهة كـ `لم يقدم بعد`)*.
-- `status`: CharField(20) — القيم: `pending` (`قيد المراجعة`) | `approved` (`تم قبوله`).
+- `family`: `OneToOneField(Family, on_delete=CASCADE)` *(في MVP لكل أسرة طلب واحد نشط يعرض حالتها: `pending` قيد المراجعة أو `approved` تم قبوله أو `rejected` مرفوض؛ وعند عدم وجود سجل تُعرض الحالة في الواجهة كـ `لم يقدم بعد`)*.
+- `status`: CharField(20) — القيم: `pending` (`قيد المراجعة`) | `approved` (`تم قبوله`) | `rejected` (`مرفوض — يرجى التعديل`).
+- `rejection_note`: TextField(blank=True) — ملاحظة الرفض الموجهة للمستفيد (اختيارية).
+- `reviewed_by`: `FK(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")` — المسؤول الذي قام بمراجعة الطلب (قبول/رفض).
+- `reviewed_at`: DateTimeField(null=True, blank=True) — وقت المراجعة والاعتماد أو الرفض.
 - `submitted_at`: DateTimeField(auto_now_add=True)
 - `updated_at`: DateTimeField(auto_now=True)
 
@@ -133,10 +137,47 @@ Lookup Tables (Gender, MaritalStatus, HousingStatus, SpecialCaseType, InjuryType
 
 ---
 
-## 6. اعتبارات المرحلة الثانية — المحور الأول (واجهة الأدمن الرئيسية)
+## 7. اعتبارات المرحلة الثانية — المحور الثاني (واجهة معالجة الطلبات)
+
+1. **حالة الطلب المرفوض (`rejected`):**
+   - تضاف حالة `rejected` إلى قائمة حالات `UpdateRequest`.
+   - عند الرفض: يُحفظ سبب الرفض في `rejection_note` واسم المراجع في `reviewed_by` ووقت اللحظة في `reviewed_at`.
+   - تبقى سجلات `UpdateRequest` و `UpdateRequestMember` محفوظة دون حذف، بحيث عندما يدخل المستفيد لصفحة `/review/` يرى آخر بياناته ويعدلها مع ظهور التنبيه.
+   - عند إعادة إرسال الطلب من المستفيد: تعود الحالة تلقائياً إلى `pending` وتُمسح `rejection_note`.
+
+2. **اعتماد الطلب وترحيل البيانات (`approved`):**
+   - عند ضغط "قبول الطلب" من لوحة الأدمن، تُنفذ الخطوات التالية داخل معاملة ذرية (`@transaction.atomic`):
+     1. نسخ كامل بيانات `UpdateRequest` إلى سجل `Family` المرتبط، وتحديث `last_updated_by` بالمسؤول الحالي.
+     2. حذف أفراد `FamilyMember` المرتبطين بالأسرة واستبدالهم بأفراد جدد منسوخين من `UpdateRequestMember`.
+     3. تحديث `UpdateRequest.status` إلى `approved` وتعيين `reviewed_by` و `reviewed_at`.
+   - يضمن ذلك تحديث الكشف المعتمد فوراً دون أي ازدواجية أو تعارض.
 
 - **عدم الحاجة لجداول جديدة:** تعتمد واجهة الأدمن في المحور الأول على الجداول الحالية (`Family`, `FamilyMember`, `UpdateRequest` والجداول المرجعية الخمسة)، بالإضافة إلى جدول مستخدمي Django المدمج (`auth_user` مع `is_staff=True`) لإدارة دخول المسؤولين.
 - **تعديل/إضافة/حذف `Family` من واجهة الأدمن:**
   - التعديل والإضافة في المحور الأول يتمّان مباشرة على جدول `Family` مع تطبيق قيود التحقق والتفرد (`head_national_id` فريد من 9 أرقام، `mobile_1` يبدأ بـ `05`).
   - حذف سجل `Family` يؤدي تلقائياً عبر `on_delete=CASCADE` إلى حذف كافة السجلات المرتبطة به في `FamilyMember` و `UpdateRequest` و `UpdateRequestMember`.
   - تُقرأ "حالة الطلب" في جدول الأدمن من علاقة `Family` مع `UpdateRequest` (`لم يقدم بعد` عند عدم وجود سجل، أو `pending` / `approved` عند وجوده).
+
+---
+
+## 8. اعتبارات المرحلة الثانية — المحور الثالث (صفحة الإعدادات)
+
+1. **عدم الحاجة لجداول أو ترحيلات جديدة:**
+   - تعتمد صفحة الإعدادات (`/dashboard/settings/`) بالكامل على الجداول المرجعية القائمة (`HousingStatus`، `SpecialCaseType`، `InjuryType`) وجدول مستخدمي Django المدمج (`auth_user`).
+   - تبقى قائمتا `Gender` و`MaritalStatus` خارج نطاق الإضافة/التعديل/الحذف في واجهة الإعدادات لحماية المنطق الشرطي.
+
+2. **قواعد الحذف والتعطيل للقوائم المنسدلة:**
+   - روابط القوائم المنسدلة في `Family` و`UpdateRequest` و`FamilyMember` و`UpdateRequestMember` مضبوطة بـ `on_delete=PROTECT` لحماية السجلات التاريخية.
+   - قبل الحذف النهائي لقيمة في أي من القوائم الثلاث، يُتحقق من عدم استخدامها في الجداول الأربعة؛ وعند وجود استخدام يُمنع الحذف ويُتاح التبديل على `is_active` (`True`/`False`).
+
+3. **توليد الحقول التلقائية للقوائم المنسدلة:**
+   - تستقبل الواجهة `name_ar` فقط؛ وعند الإضافة يُولَّد `code` تلقائياً وبشكل فريد في الخلفية، ويُضبط `sort_order` تلقائياً في نهاية القائمة (`max(sort_order) + 1`).
+
+4. **صلاحية الأدمن الرئيسي وحذف حسابات المراجعين:**
+   - يُحدَّد الأدمن الرئيسي بمطابقة `request.user.username` مع متغير البيئة `ADMIN_USERNAME` (المحمل من ملف `.env` في `config/settings.py`).
+   - الحسابات المضافة من الإعدادات تُنشأ بـ `is_staff=True` و`is_superuser=False`، ولا يظهر حساب `ADMIN_USERNAME` ضمن القائمة القابلة للحذف.
+   - حقول `UpdateRequest.reviewed_by` و`Family.last_updated_by` مضبوطة بـ `on_delete=models.SET_NULL`، لذا فإن حذف أي مراجع يُبقي كافة سجلات المراجعة والتعديل سليمة دون حذف.
+
+5. **سياسة التحقق في واجهة الإعدادات:**
+   - كلمة المرور (عند التغيير الشخصي أو عند إضافة مراجع جديد): الشرط الوحيد للطول هو **8 أحرف على الأقل**.
+   - اسم المستخدم (عند إضافة مراجع جديد): **حرفان على الأقل** وفريد في `auth_user`.
