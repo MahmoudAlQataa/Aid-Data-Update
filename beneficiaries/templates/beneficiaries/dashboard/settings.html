@@ -149,6 +149,31 @@
         font-size: 0.9rem;
         margin: 0 0 1rem;
     }
+    .settings-form-card {
+        max-width: 480px;
+        border: 1px solid #e5e7eb;
+        border-radius: 0.75rem;
+        padding: 1.25rem;
+        background: #ffffff;
+    }
+    .form-field {
+        margin-bottom: 1rem;
+    }
+    .settings-form-card input[type="password"] {
+        width: 100%;
+        padding: 0.6rem 0.75rem;
+        border: 1px solid var(--border);
+        border-radius: 0.5rem;
+        font-size: 0.95rem;
+        font-family: inherit;
+        background: #fff;
+    }
+    .field-hint {
+        display: block;
+        margin-top: 0.3rem;
+        color: var(--muted);
+        font-size: 0.84rem;
+    }
 </style>
 {% endblock %}
 
@@ -254,8 +279,28 @@
             </div>
             {% endfor %}
         {% elif active_tab == 'password' %}
-            <div class="alert alert-info">
-                سيتم تفعيل نموذج تغيير كلمة المرور الشخصية في المهمة التالية (TASK-16).
+            <div class="settings-form-card">
+                <h2 style="margin: 0 0 0.85rem; font-size: 1.05rem;">تغيير كلمة المرور الشخصية</h2>
+                <form id="password-change-form" method="post" action="{% url 'dashboard_password_change' %}">
+                    <div class="form-field">
+                        <label for="pw-username">اسم المستخدم</label>
+                        <input type="text" id="pw-username" value="{{ request.user.username }}" readonly>
+                    </div>
+                    <div class="form-field">
+                        <label for="pw-current">كلمة المرور الحالية</label>
+                        <input type="password" id="pw-current" name="current_password" required autocomplete="current-password">
+                    </div>
+                    <div class="form-field">
+                        <label for="pw-new">كلمة المرور الجديدة</label>
+                        <input type="password" id="pw-new" name="new_password" minlength="8" required autocomplete="new-password">
+                        <span class="field-hint">يجب ألا تقل عن 8 أحرف (أرقام أو أحرف أو مزيج).</span>
+                    </div>
+                    <div class="form-field">
+                        <label for="pw-confirm">تأكيد كلمة المرور الجديدة</label>
+                        <input type="password" id="pw-confirm" name="confirm_password" minlength="8" required autocomplete="new-password">
+                    </div>
+                    <button type="submit" class="btn btn-primary">حفظ كلمة المرور</button>
+                </form>
             </div>
         {% elif active_tab == 'accounts' and is_primary_admin %}
             <div class="alert alert-info">
@@ -329,6 +374,21 @@ document.addEventListener("DOMContentLoaded", function () {
         });
         const data = await resp.json();
         return { ok: resp.ok && data.ok, data: data };
+    }
+
+    const passwordForm = document.getElementById("password-change-form");
+    if (passwordForm) {
+        passwordForm.addEventListener("submit", async function (e) {
+            e.preventDefault();
+            const params = new URLSearchParams(new FormData(passwordForm));
+            const res = await postJson(passwordForm.getAttribute("action"), params);
+            if (!res.ok) {
+                showAlert("error", res.data.errors || "تعذر تغيير كلمة المرور.");
+                return;
+            }
+            passwordForm.reset();
+            showAlert("success", res.data.message || "تم تغيير كلمة المرور بنجاح.");
+        });
     }
 
     document.querySelectorAll(".lookup-add-form").forEach(function (form) {

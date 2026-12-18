@@ -2370,3 +2370,151 @@ class DashboardSettingsLookupsTests(TestCase):
             res_primary = self.client.get(reverse("dashboard_settings"))
             self.assertEqual(res_primary.status_code, 200)
             self.assertContains(res_primary, "إدارة الحسابات")
+
+
+class DashboardSettingsPasswordChangeTests(TestCase):
+    """Tests for personal password change tab in settings (TASK-16)."""
+
+    def setUp(self):
+        User = get_user_model()
+        self.staff_user = User.objects.create_user(
+            username="reviewer_pw",
+            password="OldPassword123!",
+            is_staff=True,
+        )
+        self.primary_admin = User.objects.create_user(
+            username="env_admin_pw",
+            password="AdminOldPassword123!",
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.regular_user = User.objects.create_user(
+            username="non_staff_pw",
+            password="UserPassword123!",
+            is_staff=False,
+        )
+        self.url = reverse("dashboard_password_change")
+
+    # --- Failure cases ---
+
+    def test_tc_f38_unauthenticated_and_non_staff_blocked(self):
+        res = self.client.post(
+            self.url,
+            {
+                "current_password": "OldPassword123!",
+                "new_password": "NewPassword123!",
+                "confirm_password": "NewPassword123!",
+            },
+        )
+        self.assertRedirects(
+            res,
+            f"{reverse('dashboard_login')}?next={self.url}",
+            fetch_redirect_response=False,
+        )
+
+        self.client.force_login(self.regular_user)
+        res_forbidden = self.client.post(
+            self.url,
+            {
+                "current_password": "UserPassword123!",
+                "new_password": "NewPassword123!",
+                "confirm_password": "NewPassword123!",
+            },
+        )
+        self.assertEqual(res_forbidden.status_code, 403)
+
+    def test_tc_f38_reject_wrong_current_short_or_mismatched_password(self):
+        self.client.force_login(self.staff_user)
+
+        # Wrong current password
+        res_wrong = self.client.post(
+            self.url,
+            {
+                "current_password": "WrongPassword",
+                "new_password": "NewPassword123!",
+                "confirm_password": "NewPassword123!",
+            },
+        )
+        self.assertEqual(res_wrong.status_code, 400)
+        self.assertFalse(res_wrong.json()["ok"])
+
+        # Shorter than 8 characters
+        res_short = self.client.post(
+            self.url,
+            {
+                "current_password": "OldPassword123!",
+                "new_password": "1234567",
+                "confirm_password": "1234567",
+            },
+        )
+        self.assertEqual(res_short.status_code, 400)
+        self.assertFalse(res_short.json()["ok"])
+
+        # Mismatched confirmation
+        res_mismatch = self.client.post(
+            self.url,
+            {
+                "current_password": "OldPassword123!",
+                "new_password": "NewPassword123!",
+                "confirm_password": "DifferentPassword123!",
+            },
+        )
+        self.assertEqual(res_mismatch.status_code, 400)
+        self.assertFalse(res_mismatch.json()["ok"])
+
+        # Password unchanged
+        self.staff_user.refresh_from_db()
+        self.assertTrue(self.staff_user.check_password("OldPassword123!"))
+
+    # --- Success cases ---
+
+    def test_tc_s28_change_password_digits_only_keeps_session_and_allows_login(self):
+        # Staff user changes to 8-digit password
+        self.client.force_login(self.staff_user)
+        tab_res = self.client.get(reverse("dashboard_settings") + "?tab=password")
+        self.assertEqual(tab_res.status_code, 200)
+        self.assertContains(tab_res, self.staff_user.username)
+        self.assertContains(tab_res, "readonly")
+
+        res_change = self.client.post(
+            self.url,
+            {
+                "current_password": "OldPassword123!",
+                "new_password": "12345678",
+                "confirm_password": "12345678",
+            },
+        )
+        self.assertEqual(res_change.status_code, 200)
+        self.assertTrue(res_change.json()["ok"])
+
+        # Session stays active after password change (update_session_auth_hash)
+        still_logged_in = self.client.get(reverse("dashboard_settings") + "?tab=password")
+        self.assertEqual(still_logged_in.status_code, 200)
+
+        # Can log in with the new password
+        self.client.logout()
+        login_res = self.client.post(
+            reverse("dashboard_login"),
+            {"username": "reviewer_pw", "password": "12345678"},
+        )
+        self.assertRedirects(login_res, reverse("dashboard_home"), fetch_redirect_response=False)
+
+    def test_tc_s28_primary_admin_can_change_own_password_and_stay_logged_in(self):
+        with patch.dict(os.environ, {"ADMIN_USERNAME": "env_admin_pw"}):
+            self.client.force_login(self.primary_admin)
+            res_change = self.client.post(
+                self.url,
+                {
+                    "current_password": "AdminOldPassword123!",
+                    "new_password": "87654321",
+                    "confirm_password": "87654321",
+                },
+            )
+            self.assertEqual(res_change.status_code, 200)
+            self.assertTrue(res_change.json()["ok"])
+
+            # Still logged in
+            check_res = self.client.get(reverse("dashboard_settings") + "?tab=password")
+            self.assertEqual(check_res.status_code, 200)
+            self.primary_admin.refresh_from_db()
+            self.assertTrue(self.primary_admin.check_password("87654321"))

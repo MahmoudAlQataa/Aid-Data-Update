@@ -1,7 +1,7 @@
 from functools import wraps
 import os
 
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Q
@@ -24,6 +24,7 @@ from .services import (
     EDITABLE_LOOKUPS,
     approve_update_request,
     build_request_diff,
+    change_staff_password,
     count_lookup_usage,
     create_lookup_item,
     delete_lookup_item,
@@ -806,3 +807,20 @@ def dashboard_lookup_toggle_view(request, lookup_key, item_id):
             "message": message,
         }
     )
+
+
+@staff_required
+@require_POST
+def dashboard_password_change_view(request):
+    """Change the currently logged-in staff user's password and keep the session active."""
+    current_password = request.POST.get("current_password", "")
+    new_password = request.POST.get("new_password", "")
+    confirm_password = request.POST.get("confirm_password", "")
+    try:
+        change_staff_password(
+            request.user, current_password, new_password, confirm_password
+        )
+    except ValidationError as exc:
+        return JsonResponse({"ok": False, "errors": [exc.message]}, status=400)
+    update_session_auth_hash(request, request.user)
+    return JsonResponse({"ok": True, "message": "تم تغيير كلمة المرور بنجاح."})

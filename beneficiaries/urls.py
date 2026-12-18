@@ -75,4 +75,9 @@ urlpatterns = [
         dashboard_views.dashboard_lookup_toggle_view,
         name="dashboard_lookup_toggle",
     ),
+    path(
+        "dashboard/settings/password/",
+        dashboard_views.dashboard_password_change_view,
+        name="dashboard_password_change",
+    ),
 ]

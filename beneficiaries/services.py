@@ -788,3 +788,16 @@ def toggle_lookup_item_active(lookup_key, item_id):
     item.is_active = not item.is_active
     item.save(update_fields=["is_active"])
     return item
+
+
+def change_staff_password(user, current_password, new_password, confirm_password):
+    """Validate and update a staff user's own password (minimum 8 chars only)."""
+    if not current_password or not user.check_password(current_password):
+        raise ValidationError("كلمة المرور الحالية غير صحيحة.")
+    if not new_password or len(new_password) < 8:
+        raise ValidationError("كلمة المرور الجديدة يجب ألا تقل عن 8 أحرف.")
+    if new_password != confirm_password:
+        raise ValidationError("كلمة المرور الجديدة وتأكيدها غير متطابقين.")
+    user.set_password(new_password)
+    user.save(update_fields=["password"])
+    return user
