@@ -1,7 +1,13 @@
 from functools import wraps
 import os
 
-from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
+from django.contrib.auth import (
+    authenticate,
+    get_user_model,
+    login,
+    logout,
+    update_session_auth_hash,
+)
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Q
@@ -27,7 +33,9 @@ from .services import (
     change_staff_password,
     count_lookup_usage,
     create_lookup_item,
+    create_reviewer_account,
     delete_lookup_item,
+    delete_reviewer_account,
     get_editable_lookup_spec,
     parse_and_validate_admin_family,
     reject_update_request,
@@ -678,6 +686,19 @@ def is_primary_admin(user):
     )
 
 
+def primary_admin_required(view_func):
+    """Ensure the request belongs to the primary admin defined by ADMIN_USERNAME."""
+
+    @wraps(view_func)
+    @staff_required
+    def _wrapped(request, *args, **kwargs):
+        if not is_primary_admin(request.user):
+            return HttpResponseForbidden("ليس لديك صلاحية لإدارة حسابات المراجعين.")
+        return view_func(request, *args, **kwargs)
+
+    return _wrapped
+
+
 def _serialize_lookup_item(lookup_key, item):
     usage_count = count_lookup_usage(lookup_key, item.id)
     return {
@@ -719,6 +740,16 @@ def dashboard_settings_view(request):
     if active_tab not in valid_tabs:
         active_tab = "lookups"
 
+    reviewer_accounts = []
+    if primary_admin:
+        admin_username = os.environ.get("ADMIN_USERNAME", "").strip()
+        reviewer_accounts = list(
+            get_user_model()
+            .objects.filter(is_staff=True)
+            .exclude(username=admin_username)
+            .order_by("id")
+        )
+
     return render(
         request,
         "beneficiaries/dashboard/settings.html",
@@ -726,6 +757,7 @@ def dashboard_settings_view(request):
             "active_tab": active_tab,
             "is_primary_admin": primary_admin,
             "lookup_groups": _build_settings_lookups_context(),
+            "reviewer_accounts": reviewer_accounts,
         },
     )
 
@@ -824,3 +856,40 @@ def dashboard_password_change_view(request):
         return JsonResponse({"ok": False, "errors": [exc.message]}, status=400)
     update_session_auth_hash(request, request.user)
     return JsonResponse({"ok": True, "message": "تم تغيير كلمة المرور بنجاح."})
+
+
+@primary_admin_required
+@require_POST
+def dashboard_account_create_view(request):
+    """Create a new staff reviewer account (primary admin only)."""
+    username = request.POST.get("username", "")
+    password = request.POST.get("password", "")
+    try:
+        user = create_reviewer_account(username, password)
+    except ValidationError as exc:
+        return JsonResponse({"ok": False, "errors": [exc.message]}, status=400)
+    return JsonResponse(
+        {
+            "ok": True,
+            "account": {
+                "id": user.id,
+                "username": user.username,
+                "date_joined": user.date_joined.strftime("%Y-%m-%d %H:%M"),
+            },
+            "message": "تم إضافة حساب المراجع بنجاح.",
+        },
+        status=201,
+    )
+
+
+@primary_admin_required
+@require_POST
+def dashboard_account_delete_view(request, user_id):
+    """Delete a staff reviewer account while protecting the primary admin account."""
+    get_object_or_404(get_user_model(), pk=user_id, is_staff=True)
+    primary_username = os.environ.get("ADMIN_USERNAME", "").strip()
+    try:
+        delete_reviewer_account(user_id, primary_username)
+    except ValidationError as exc:
+        return JsonResponse({"ok": False, "errors": [exc.message]}, status=400)
+    return JsonResponse({"ok": True, "message": "تم حذف حساب المراجع بنجاح."})

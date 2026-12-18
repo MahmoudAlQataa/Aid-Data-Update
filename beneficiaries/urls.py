@@ -80,4 +80,14 @@ urlpatterns = [
         dashboard_views.dashboard_password_change_view,
         name="dashboard_password_change",
     ),
+    path(
+        "dashboard/settings/accounts/create/",
+        dashboard_views.dashboard_account_create_view,
+        name="dashboard_account_create",
+    ),
+    path(
+        "dashboard/settings/accounts/<int:user_id>/delete/",
+        dashboard_views.dashboard_account_delete_view,
+        name="dashboard_account_delete",
+    ),
 ]

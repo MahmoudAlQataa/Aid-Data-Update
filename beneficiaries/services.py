@@ -2,6 +2,7 @@ from datetime import date
 from types import SimpleNamespace
 import uuid
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Max, Q
@@ -801,3 +802,31 @@ def change_staff_password(user, current_password, new_password, confirm_password
     user.set_password(new_password)
     user.save(update_fields=["password"])
     return user
+
+
+def create_reviewer_account(username, password):
+    """Create a staff reviewer account (is_staff=True, is_superuser=False)."""
+    cleaned_username = (username or "").strip()
+    if len(cleaned_username) < 2:
+        raise ValidationError("اسم المستخدم يجب ألا يقل عن حرفين.")
+    User = get_user_model()
+    if User.objects.filter(username=cleaned_username).exists():
+        raise ValidationError("اسم المستخدم مسجل بالفعل.")
+    if not password or len(password) < 8:
+        raise ValidationError("كلمة المرور يجب ألا تقل عن 8 أحرف.")
+    return User.objects.create_user(
+        username=cleaned_username,
+        password=password,
+        is_staff=True,
+        is_superuser=False,
+        is_active=True,
+    )
+
+
+def delete_reviewer_account(user_id, primary_admin_username):
+    """Delete a staff reviewer account while protecting the primary admin account."""
+    User = get_user_model()
+    user = User.objects.get(pk=user_id, is_staff=True)
+    if primary_admin_username and user.username == primary_admin_username:
+        raise ValidationError("لا يمكن حذف حساب الأدمن الرئيسي.")
+    user.delete()

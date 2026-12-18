@@ -6,8 +6,8 @@
 
 ## الحالة الحالية
 
-- **المرحلة الحالية:** اكتملت مهام المرحلة الأولى (`TASK-01` إلى `TASK-06`) ومهام المرحلة الثانية بشقيها: المحور الأول (`TASK-07` إلى `TASK-10`) والمحور الثاني (`TASK-11` إلى `TASK-14`) بنجاح.
-- **نطاق التركيز الحالي:** تم إنجاز `TASK-16` (تبويب تغيير كلمة المرور الشخصية)، والجاهزية للانتقال إلى `TASK-17` (تبويب إدارة حسابات المراجعين والاختبارات الشاملة).
+- **المرحلة الحالية:** اكتملت مهام المرحلة الأولى (`TASK-01` إلى `TASK-06`) ومهام المرحلة الثانية بكامل محاورها الثلاثة: المحور الأول (`TASK-07` إلى `TASK-10`)، والمحور الثاني (`TASK-11` إلى `TASK-14`)، والمحور الثالث (`TASK-15` إلى `TASK-17`) بنجاح.
+- **نطاق التركيز الحالي:** تم إتمام جميع المهام المعتمدة (`TASK-01` إلى `TASK-17`)، والمشروع جاهز للمراجعة أو تحديد خطوات النشر والمرحلة التالية.
 
 ### حالة تخطيط المرحلة الثانية (Phase 2 — لوحة تحكم الأدمن)
 
@@ -23,7 +23,7 @@
    - نافذة معاينة ومقارنة الفروقات (Diff) مع زر قبول (يرحل البيانات لـ `Family` و `FamilyMember` داخل `@transaction.atomic`) وزر رفض (يحفظ الملاحظة ويرجعها للمستفيد).
    - عرض شارة `مرفوض — يرجى التعديل` وتنبيه الملاحظة في صفحة المستفيد وتصفير الملاحظة عند إعادة الإرسال.
 
-3. **المحور الثالث (معتمد وموثق للتنفيذ — `TASK-15` إلى `TASK-17`):** صفحة الإعدادات (`/dashboard/settings/`)
+3. **المحور الثالث (منجز — `TASK-15` إلى `TASK-17`):** صفحة الإعدادات (`/dashboard/settings/`)
    - 3 تبويبات بسيطة: `القوائم المنسدلة` (`وضع السكن`، `نوع الحالة الخاصة`، `نوع الإصابة` — الاسم فقط مع حذف/تعطيل)، `كلمة المرور` (لكل موظف بحد أدنى 8 أحرف)، و`إدارة الحسابات` (لحساب الأدمن الرئيسي `ADMIN_USERNAME` في `.env` فقط — إضافة/حذف حسابات المراجعين دون تعديل).
 
 ---
@@ -163,6 +163,13 @@
 - **ما تم إنجازه:** إضافة دالة `change_staff_password` في `beneficiaries/services.py` للتحقق من كلمة المرور الحالية وشرط الطول (8 أحرف على الأقل فقط — يقبل أرقاماً فقط) وتطابق التأكيد، وإضافة عرض ومسار `dashboard_password_change_view` على `/dashboard/settings/password/` في `beneficiaries/dashboard_views.py` و`beneficiaries/urls.py` مع إبقاء الجلسة مفتوحة عبر `update_session_auth_hash`. وتنفيذ نموذج تغيير كلمة المرور في تبويب `كلمة المرور` داخل `beneficiaries/templates/beneficiaries/dashboard/settings.html` مع عرض اسم المستخدم للقراءة فقط وربطه عبر `fetch` وCSRF. وإضافة 4 اختبارات (`DashboardSettingsPasswordChangeTests`) في `beneficiaries/tests.py` تغطي `TC-F38` و`TC-S28`.
 - **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 88 tests — OK).
 - **Commit:** `feat(dashboard): add personal password change tab and session preservation (TASK-16)`
+
+### [TASK-17] — تبويب إدارة حسابات المراجعين (صلاحية `.env` فقط) والاختبارات الشاملة
+
+- **التاريخ:** 2026-12-18
+- **ما تم إنجازه:** إضافة دالتي `create_reviewer_account` و`delete_reviewer_account` في `beneficiaries/services.py` (اسم المستخدم حرفان على الأقل وغير مكرر، كلمة المرور 8 أحرف على الأقل، صلاحية `is_staff=True` و`is_superuser=False`، ومنع حذف حساب `ADMIN_USERNAME`). وإضافة ديكوريتور `primary_admin_required` وعروض ومسارات `/dashboard/settings/accounts/create/` و`/dashboard/settings/accounts/<id>/delete/` في `beneficiaries/dashboard_views.py` و`beneficiaries/urls.py` مع إرجاع `403 Forbidden` لأي موظف غير الأدمن الرئيسي، وتحديث `dashboard_settings_view` لعرض حسابات المراجعين الأخرى فقط (باستبعاد `ADMIN_USERNAME`). وبناء واجهة تبويب `إدارة الحسابات` وربطها عبر `fetch` وCSRF في `beneficiaries/templates/beneficiaries/dashboard/settings.html`. وإضافة 4 اختبارات (`DashboardSettingsAccountsTests`) في `beneficiaries/tests.py` تغطي `TC-F35` و`TC-F39` و`TC-S29` و`TC-S30`.
+- **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 92 tests — OK).
+- **Commit:** `feat(dashboard): add primary-admin reviewer account management and tests (TASK-17)`
 
 ---
 

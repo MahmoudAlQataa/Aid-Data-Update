@@ -2518,3 +2518,168 @@ class DashboardSettingsPasswordChangeTests(TestCase):
             self.assertEqual(check_res.status_code, 200)
             self.primary_admin.refresh_from_db()
             self.assertTrue(self.primary_admin.check_password("87654321"))
+
+
+class DashboardSettingsAccountsTests(TestCase):
+    """Tests for reviewer account management restricted to ADMIN_USERNAME (TASK-17)."""
+
+    def setUp(self):
+        self.gender_male = Gender.objects.get(code="male")
+        self.marital_single = MaritalStatus.objects.get(code="single")
+        self.housing_tent = HousingStatus.objects.get(code="tent")
+
+        User = get_user_model()
+        self.primary_admin = User.objects.create_user(
+            username="root_env_admin",
+            password="RootPassword123!",
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.staff_reviewer = User.objects.create_user(
+            username="existing_reviewer",
+            password="ReviewerPassword123!",
+            is_staff=True,
+            is_superuser=False,
+        )
+        self.create_url = reverse("dashboard_account_create")
+
+    # --- Failure cases ---
+
+    def test_tc_f35_non_primary_staff_gets_403_on_account_endpoints(self):
+        delete_url = reverse(
+            "dashboard_account_delete", kwargs={"user_id": self.staff_reviewer.id}
+        )
+        with patch.dict(os.environ, {"ADMIN_USERNAME": "root_env_admin"}):
+            # Unauthenticated redirects
+            res_anon = self.client.post(
+                self.create_url, {"username": "newrev", "password": "Password123"}
+            )
+            self.assertRedirects(
+                res_anon,
+                f"{reverse('dashboard_login')}?next={self.create_url}",
+                fetch_redirect_response=False,
+            )
+
+            # Regular staff gets 403 on create and delete
+            self.client.force_login(self.staff_reviewer)
+            res_create = self.client.post(
+                self.create_url, {"username": "newrev", "password": "Password123"}
+            )
+            self.assertEqual(res_create.status_code, 403)
+            res_delete = self.client.post(delete_url)
+            self.assertEqual(res_delete.status_code, 403)
+
+    def test_tc_f39_reject_invalid_new_account_and_primary_admin_deletion(self):
+        with patch.dict(os.environ, {"ADMIN_USERNAME": "root_env_admin"}):
+            self.client.force_login(self.primary_admin)
+
+            # Username shorter than 2 characters
+            res_short_user = self.client.post(
+                self.create_url, {"username": "a", "password": "Password123"}
+            )
+            self.assertEqual(res_short_user.status_code, 400)
+
+            # Duplicate username
+            res_dup = self.client.post(
+                self.create_url,
+                {"username": "existing_reviewer", "password": "Password123"},
+            )
+            self.assertEqual(res_dup.status_code, 400)
+
+            # Password shorter than 8 characters
+            res_short_pw = self.client.post(
+                self.create_url, {"username": "valid_user", "password": "1234567"}
+            )
+            self.assertEqual(res_short_pw.status_code, 400)
+
+            # Attempting to delete primary admin account is blocked
+            res_del_primary = self.client.post(
+                reverse(
+                    "dashboard_account_delete",
+                    kwargs={"user_id": self.primary_admin.id},
+                )
+            )
+            self.assertEqual(res_del_primary.status_code, 400)
+            self.assertTrue(
+                get_user_model().objects.filter(pk=self.primary_admin.id).exists()
+            )
+
+    # --- Success cases ---
+
+    def test_tc_s29_primary_admin_creates_reviewer_who_can_login_without_accounts_tab(self):
+        with patch.dict(os.environ, {"ADMIN_USERNAME": "root_env_admin"}):
+            self.client.force_login(self.primary_admin)
+
+            # Accounts tab lists other staff but excludes primary admin
+            tab_res = self.client.get(reverse("dashboard_settings") + "?tab=accounts")
+            self.assertEqual(tab_res.status_code, 200)
+            self.assertContains(tab_res, "existing_reviewer")
+            listed_usernames = [u.username for u in tab_res.context["reviewer_accounts"]]
+            self.assertNotIn("root_env_admin", listed_usernames)
+
+            # Create reviewer
+            res_create = self.client.post(
+                self.create_url,
+                {"username": "new_reviewer_1", "password": "12345678"},
+            )
+            self.assertEqual(res_create.status_code, 201)
+            created = get_user_model().objects.get(username="new_reviewer_1")
+            self.assertTrue(created.is_staff)
+            self.assertFalse(created.is_superuser)
+
+            # New reviewer can log in to dashboard and does NOT see accounts tab
+            self.client.logout()
+            login_res = self.client.post(
+                reverse("dashboard_login"),
+                {"username": "new_reviewer_1", "password": "12345678"},
+            )
+            self.assertRedirects(
+                login_res, reverse("dashboard_home"), fetch_redirect_response=False
+            )
+            settings_res = self.client.get(reverse("dashboard_settings"))
+            self.assertEqual(settings_res.status_code, 200)
+            self.assertNotContains(settings_res, "إدارة الحسابات")
+
+    def test_tc_s30_delete_reviewer_preserves_reviewed_requests_and_family_history(self):
+        family = Family.objects.create(
+            head_national_id="993300001",
+            head_full_name="محمود إبراهيم خالد",
+            head_gender=self.gender_male,
+            marital_status=self.marital_single,
+            mobile_1="0599330001",
+            family_size=1,
+            housing_status=self.housing_tent,
+            last_updated_by=self.staff_reviewer,
+        )
+        req = UpdateRequest.objects.create(
+            family=family,
+            head_full_name="محمود إبراهيم خالد",
+            head_gender=self.gender_male,
+            marital_status=self.marital_single,
+            mobile_1="0599330001",
+            family_size=1,
+            housing_status=self.housing_tent,
+            status=UpdateRequest.Status.APPROVED,
+            reviewed_by=self.staff_reviewer,
+            reviewed_at=timezone.now(),
+        )
+
+        with patch.dict(os.environ, {"ADMIN_USERNAME": "root_env_admin"}):
+            self.client.force_login(self.primary_admin)
+            res_del = self.client.post(
+                reverse(
+                    "dashboard_account_delete",
+                    kwargs={"user_id": self.staff_reviewer.id},
+                )
+            )
+            self.assertEqual(res_del.status_code, 200)
+            self.assertFalse(
+                get_user_model().objects.filter(pk=self.staff_reviewer.id).exists()
+            )
+
+        # Related records stay intact with NULL reviewer/updater
+        family.refresh_from_db()
+        req.refresh_from_db()
+        self.assertIsNone(family.last_updated_by)
+        self.assertIsNone(req.reviewed_by)
+        self.assertEqual(req.status, UpdateRequest.Status.APPROVED)

@@ -303,8 +303,51 @@
                 </form>
             </div>
         {% elif active_tab == 'accounts' and is_primary_admin %}
-            <div class="alert alert-info">
-                سيتم تفعيل إدارة حسابات المراجعين (إضافة/حذف) في المهمة التالية (TASK-17).
+            <p class="muted-note">
+                يمكن لحساب الأدمن الرئيسي فقط إضافة أو حذف حسابات المراجعين الآخرين. يُنشأ كل حساب بصلاحية <strong>موظف/مراجع</strong> دون صلاحيات الأدمن الرئيسي، وتبقى سجلات المراجعات السابقة محفوظة عند الحذف.
+            </p>
+
+            <div class="settings-form-card" style="margin-bottom: 1.25rem; max-width: 680px;">
+                <h2 style="margin: 0 0 0.85rem; font-size: 1.05rem;">إضافة حساب مراجع جديد</h2>
+                <form id="account-add-form" method="post" action="{% url 'dashboard_account_create' %}" style="display: flex; gap: 0.75rem; align-items: end; flex-wrap: wrap;">
+                    <div style="flex: 1; min-width: 180px;">
+                        <label for="acc-username">اسم المستخدم</label>
+                        <input type="text" id="acc-username" name="username" minlength="2" required autocomplete="off">
+                    </div>
+                    <div style="flex: 1; min-width: 180px;">
+                        <label for="acc-password">كلمة المرور</label>
+                        <input type="password" id="acc-password" name="password" minlength="8" required autocomplete="new-password">
+                    </div>
+                    <button type="submit" class="btn btn-primary" style="height: 42px;">إضافة</button>
+                </form>
+                <span class="field-hint">اسم المستخدم حرفان على الأقل، وكلمة المرور 8 أحرف على الأقل.</span>
+            </div>
+
+            <div style="overflow-x: auto;">
+                <table class="lookup-table">
+                    <thead>
+                        <tr>
+                            <th>اسم المستخدم</th>
+                            <th style="width: 190px;">تاريخ الإنشاء</th>
+                            <th style="width: 120px;">إجراء</th>
+                        </tr>
+                    </thead>
+                    <tbody id="accounts-tbody">
+                        {% for acc in reviewer_accounts %}
+                        <tr data-user-id="{{ acc.id }}" data-username="{{ acc.username }}">
+                            <td>{{ acc.username }}</td>
+                            <td style="direction: ltr; text-align: right;">{{ acc.date_joined|date:"Y-m-d H:i" }}</td>
+                            <td>
+                                <button type="button" class="btn btn-danger btn-sm btn-delete-account">حذف</button>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr class="empty-row">
+                            <td colspan="3" style="text-align: center; color: var(--muted); padding: 1.25rem;">لا توجد حسابات مراجعين أخرى حالياً.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
         {% endif %}
     </section>
@@ -375,6 +418,57 @@ document.addEventListener("DOMContentLoaded", function () {
         const data = await resp.json();
         return { ok: resp.ok && data.ok, data: data };
     }
+
+    const accountAddForm = document.getElementById("account-add-form");
+    if (accountAddForm) {
+        accountAddForm.addEventListener("submit", async function (e) {
+            e.preventDefault();
+            const params = new URLSearchParams(new FormData(accountAddForm));
+            const res = await postJson(accountAddForm.getAttribute("action"), params);
+            if (!res.ok) {
+                showAlert("error", res.data.errors || "تعذر إضافة حساب المراجع.");
+                return;
+            }
+            const acc = res.data.account;
+            const tbody = document.getElementById("accounts-tbody");
+            const emptyRow = tbody.querySelector(".empty-row");
+            if (emptyRow) emptyRow.remove();
+            const tr = document.createElement("tr");
+            tr.dataset.userId = String(acc.id);
+            tr.dataset.username = acc.username;
+            tr.innerHTML =
+                "<td>" + escapeHtml(acc.username) + "</td>" +
+                '<td style="direction:ltr; text-align:right;">' + escapeHtml(acc.date_joined) + "</td>" +
+                '<td><button type="button" class="btn btn-danger btn-sm btn-delete-account">حذف</button></td>';
+            tbody.appendChild(tr);
+            accountAddForm.reset();
+            showAlert("success", res.data.message || "تم إضافة حساب المراجع بنجاح.");
+        });
+    }
+
+    document.addEventListener("click", async function (e) {
+        const delAccBtn = e.target;
+        if (!delAccBtn.classList.contains("btn-delete-account")) return;
+        const tr = delAccBtn.closest("tr[data-user-id]");
+        if (!tr) return;
+        const userId = tr.dataset.userId;
+        const username = tr.dataset.username;
+        if (!confirm("هل أنت متأكد من حذف حساب المراجع \"" + username + "\"؟")) {
+            return;
+        }
+        const res = await postJson("/dashboard/settings/accounts/" + userId + "/delete/", null);
+        if (!res.ok) {
+            showAlert("error", res.data.errors || "تعذر حذف الحساب.");
+            return;
+        }
+        const tbody = tr.parentElement;
+        tr.remove();
+        if (tbody && tbody.children.length === 0) {
+            tbody.innerHTML =
+                '<tr class="empty-row"><td colspan="3" style="text-align:center; color:var(--muted); padding:1.25rem;">لا توجد حسابات مراجعين أخرى حالياً.</td></tr>';
+        }
+        showAlert("success", res.data.message || "تم حذف حساب المراجع بنجاح.");
+    });
 
     const passwordForm = document.getElementById("password-change-form");
     if (passwordForm) {
