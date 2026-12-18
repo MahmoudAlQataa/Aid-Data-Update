@@ -7,7 +7,7 @@
 ## الحالة الحالية
 
 - **المرحلة الحالية:** اكتملت مهام المرحلة الأولى (`TASK-01` إلى `TASK-06`) ومهام المرحلة الثانية بشقيها: المحور الأول (`TASK-07` إلى `TASK-10`) والمحور الثاني (`TASK-11` إلى `TASK-14`) بنجاح.
-- **نطاق التركيز الحالي:** تم إتمام جميع مهام المحورين الأول والثاني (`TASK-07` إلى `TASK-14`)، وتوثيق واعتماد خطة المحور الثالث (**صفحة الإعدادات** — `TASK-15` إلى `TASK-17`) وجاهز لبدء التنفيذ بدءاً من `TASK-15`.
+- **نطاق التركيز الحالي:** تم إنجاز `TASK-15` (هيكل صفحة الإعدادات وتبويب القوائم المنسدلة)، والجاهزية للانتقال إلى `TASK-16` (تبويب تغيير كلمة المرور الشخصية).
 
 ### حالة تخطيط المرحلة الثانية (Phase 2 — لوحة تحكم الأدمن)
 
@@ -149,6 +149,13 @@
 - **ما تم إنجازه:** إنشاء مسارات وعروض تفاصيل الطلب وقبوله ورفضه (`dashboard_request_detail_view`, `dashboard_request_approve_view`, `dashboard_request_reject_view`) في `beneficiaries/dashboard_views.py` و`beneficiaries/urls.py`، وبناء نافذة المعاينة المنبثقة `_request_modal.html` وربطها في `requests.html` لعرض الفروقات البصرية (Diff) مع القيمة القديمة مشطوبة وشارات الأفراد (`جديد`، `معدل`) والمحذوفين، وإتاحة أزرار القبول والرفض (مع ملاحظة الرفض) لطلبات `قيد المراجعة` وجعل النافذة للقراءة فقط لطلبات `المقبولة` و`المرفوضة` مع اسم المراجع وتاريخ المراجعة. وربط زر **"مراجعة طلب التعديل"** في `index.html` لفتح مراجعة الطلب مباشرة في `/dashboard/requests/?open=<id>`، وتحديث `save_admin_family` في `services.py` لتسجيل `last_updated_by` عند تعديل أو إضافة الأسرة من الواجهة الرئيسية. وإضافة 8 اختبارات تكامل شاملة (`DashboardRequestReviewModalEndpointsTests`) تغطي `TC-F31` و`TC-F32` و`TC-F33` و`TC-S21` و`TC-S22` و`TC-S23` و`TC-S25`.
 - **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 78 tests — OK).
 - **Commit:** `feat(dashboard): add request review diff modal, approve/reject endpoints, linking, and tests (TASK-14)`
+
+### [TASK-15] — هيكل صفحة الإعدادات (`/dashboard/settings/`) وتبويب القوائم المنسدلة (CRUD + تعطيل/تفعيل)
+
+- **التاريخ:** 2026-12-18
+- **ما تم إنجازه:** إضافة دوال إدارة القوائم المنسدلة الديناميكية الثلاث (`housing_status`, `special_case_type`, `injury_type`) في `beneficiaries/services.py` (`EDITABLE_LOOKUPS`, `count_lookup_usage`, `create_lookup_item`, `update_lookup_item`, `delete_lookup_item`, `toggle_lookup_item_active`) مع توليد `code` و`sort_order` تلقائياً ومنع التكرار وحظر الحذف للقيم المستخدمة. وإضافة دالة `is_primary_admin` وعروض ومسارات `/dashboard/settings/` ونقاط الإضافة/التعديل/الحذف/التعطيل في `beneficiaries/dashboard_views.py` و`beneficiaries/urls.py`. وتحديث شريط التنقل العلوي في `index.html` و`requests.html` لإضافة رابط **"الإعدادات"**، وإنشاء قالب `beneficiaries/templates/beneficiaries/dashboard/settings.html` بـ 3 تبويبات (`القوائم المنسدلة` | `كلمة المرور` | `إدارة الحسابات` للأدمن الرئيسي فقط). وإضافة 6 اختبارات (`DashboardSettingsLookupsTests`) في `beneficiaries/tests.py` تغطي `TC-F34` و`TC-F36` و`TC-F37` و`TC-S26` و`TC-S27` وظهور تبويب إدارة الحسابات للأدمن الرئيسي فقط.
+- **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 84 tests — OK).
+- **Commit:** `feat(dashboard): add settings page shell and dynamic lookup CRUD/toggle (TASK-15)`
 
 ---
 

@@ -2120,3 +2120,253 @@ class DashboardRequestReviewModalEndpointsTests(TestCase):
         self.assertEqual(
             res.json()["family"]["update_request_id"], self.update_request.id
         )
+
+
+class DashboardSettingsLookupsTests(TestCase):
+    """Tests for settings page shell and dynamic lookup CRUD/toggle (TASK-15)."""
+
+    def setUp(self):
+        self.gender_male = Gender.objects.get(code="male")
+        self.marital_single = MaritalStatus.objects.get(code="single")
+        self.housing_tent = HousingStatus.objects.get(code="tent")
+        self.special_elderly = SpecialCaseType.objects.get(code="elderly")
+        self.injury_burns = InjuryType.objects.get(code="burns")
+
+        User = get_user_model()
+        self.staff_user = User.objects.create_user(
+            username="reviewer_settings",
+            password="StrongPassword123!",
+            is_staff=True,
+        )
+        self.primary_admin = User.objects.create_user(
+            username="env_primary_admin",
+            password="StrongPassword123!",
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.regular_user = User.objects.create_user(
+            username="non_staff_user",
+            password="StrongPassword123!",
+            is_staff=False,
+        )
+
+        self.family = Family.objects.create(
+            head_national_id="991100001",
+            head_full_name="راشد محمود سالم",
+            head_gender=self.gender_male,
+            marital_status=self.marital_single,
+            mobile_1="0599110001",
+            family_size=1,
+            housing_status=self.housing_tent,
+            head_is_special_case=True,
+            head_special_case_type=self.special_elderly,
+        )
+
+    # --- Failure cases ---
+
+    def test_tc_f34_settings_requires_staff(self):
+        settings_url = reverse("dashboard_settings")
+        create_url = reverse("dashboard_lookup_create", kwargs={"lookup_key": "housing_status"})
+
+        # Unauthenticated redirects to dashboard login
+        res = self.client.get(settings_url)
+        self.assertRedirects(
+            res,
+            f"{reverse('dashboard_login')}?next={settings_url}",
+            fetch_redirect_response=False,
+        )
+        res_post = self.client.post(create_url, {"name_ar": "مركز إيواء"})
+        self.assertRedirects(
+            res_post,
+            f"{reverse('dashboard_login')}?next={create_url}",
+            fetch_redirect_response=False,
+        )
+
+        # Beneficiary session alone is redirected
+        anon_client = Client()
+        session = anon_client.session
+        session[SESSION_FAMILY_KEY] = self.family.id
+        session.save()
+        res_benef = anon_client.get(settings_url)
+        self.assertRedirects(
+            res_benef,
+            f"{reverse('dashboard_login')}?next={settings_url}",
+            fetch_redirect_response=False,
+        )
+
+        # Non-staff authenticated user gets 403
+        self.client.force_login(self.regular_user)
+        self.assertEqual(self.client.get(settings_url).status_code, 403)
+        self.assertEqual(self.client.post(create_url, {"name_ar": "مركز إيواء"}).status_code, 403)
+
+    def test_tc_f36_reject_empty_duplicate_and_disallowed_lookups(self):
+        self.client.force_login(self.staff_user)
+
+        # Empty name rejected
+        res_empty = self.client.post(
+            reverse("dashboard_lookup_create", kwargs={"lookup_key": "housing_status"}),
+            {"name_ar": "   "},
+        )
+        self.assertEqual(res_empty.status_code, 400)
+        self.assertFalse(res_empty.json()["ok"])
+
+        # Duplicate name rejected
+        res_dup = self.client.post(
+            reverse("dashboard_lookup_create", kwargs={"lookup_key": "housing_status"}),
+            {"name_ar": self.housing_tent.name_ar},
+        )
+        self.assertEqual(res_dup.status_code, 400)
+        self.assertFalse(res_dup.json()["ok"])
+
+        # Disallowed lookups (gender / marital_status) rejected
+        for forbidden_key in ("gender", "marital_status", "unknown_table"):
+            res_bad = self.client.post(
+                reverse("dashboard_lookup_create", kwargs={"lookup_key": forbidden_key}),
+                {"name_ar": "قيمة اختبارية"},
+            )
+            self.assertEqual(res_bad.status_code, 400)
+            self.assertFalse(res_bad.json()["ok"])
+
+        # Duplicate name on update rejected
+        other = HousingStatus.objects.get(code="rented")
+        res_upd_dup = self.client.post(
+            reverse(
+                "dashboard_lookup_update",
+                kwargs={"lookup_key": "housing_status", "item_id": other.id},
+            ),
+            {"name_ar": self.housing_tent.name_ar},
+        )
+        self.assertEqual(res_upd_dup.status_code, 400)
+
+    def test_tc_f37_cannot_delete_used_lookup_item(self):
+        self.client.force_login(self.staff_user)
+
+        # HousingStatus used by self.family
+        res_del_housing = self.client.post(
+            reverse(
+                "dashboard_lookup_delete",
+                kwargs={"lookup_key": "housing_status", "item_id": self.housing_tent.id},
+            )
+        )
+        self.assertEqual(res_del_housing.status_code, 400)
+        self.assertTrue(HousingStatus.objects.filter(id=self.housing_tent.id).exists())
+
+        # SpecialCaseType used by self.family head
+        res_del_sc = self.client.post(
+            reverse(
+                "dashboard_lookup_delete",
+                kwargs={"lookup_key": "special_case_type", "item_id": self.special_elderly.id},
+            )
+        )
+        self.assertEqual(res_del_sc.status_code, 400)
+        self.assertTrue(SpecialCaseType.objects.filter(id=self.special_elderly.id).exists())
+
+        # InjuryType used only by FamilyMember
+        FamilyMember.objects.create(
+            family=self.family,
+            national_id="991100099",
+            full_name="فرد مصاب",
+            is_injured=True,
+            injury_date=date(2024, 1, 10),
+            injury_type=self.injury_burns,
+        )
+        res_del_inj = self.client.post(
+            reverse(
+                "dashboard_lookup_delete",
+                kwargs={"lookup_key": "injury_type", "item_id": self.injury_burns.id},
+            )
+        )
+        self.assertEqual(res_del_inj.status_code, 400)
+        self.assertTrue(InjuryType.objects.filter(id=self.injury_burns.id).exists())
+
+    # --- Success cases ---
+
+    def test_tc_s26_create_update_delete_unused_lookups_and_nav_links(self):
+        self.client.force_login(self.staff_user)
+
+        # Navigation link appears on dashboard home, requests, and settings
+        for url_name in ("dashboard_home", "dashboard_requests", "dashboard_settings"):
+            page = self.client.get(reverse(url_name))
+            self.assertEqual(page.status_code, 200)
+            self.assertContains(page, reverse("dashboard_settings"))
+            self.assertContains(page, "الإعدادات")
+
+        # Create, update, and delete across all three editable lookups
+        for lookup_key, model_cls, initial_name, updated_name in [
+            ("housing_status", HousingStatus, "مدرسة إيواء", "مركز إيواء مؤقت"),
+            ("special_case_type", SpecialCaseType, "مريض كلى", "مرضى الكلى"),
+            ("injury_type", InjuryType, "إصابة سمعية", "فقدان سمع جزئي"),
+        ]:
+            prev_max = model_cls.objects.order_by("-sort_order").first().sort_order
+            res_create = self.client.post(
+                reverse("dashboard_lookup_create", kwargs={"lookup_key": lookup_key}),
+                {"name_ar": initial_name},
+            )
+            self.assertEqual(res_create.status_code, 201)
+            item_data = res_create.json()["item"]
+            self.assertEqual(item_data["name_ar"], initial_name)
+            self.assertTrue(item_data["code"].startswith(f"{lookup_key}_"))
+            self.assertEqual(item_data["sort_order"], prev_max + 1)
+            self.assertTrue(item_data["can_delete"])
+
+            item_id = item_data["id"]
+            res_update = self.client.post(
+                reverse(
+                    "dashboard_lookup_update",
+                    kwargs={"lookup_key": lookup_key, "item_id": item_id},
+                ),
+                {"name_ar": updated_name},
+            )
+            self.assertEqual(res_update.status_code, 200)
+            self.assertEqual(model_cls.objects.get(pk=item_id).name_ar, updated_name)
+
+            res_delete = self.client.post(
+                reverse(
+                    "dashboard_lookup_delete",
+                    kwargs={"lookup_key": lookup_key, "item_id": item_id},
+                )
+            )
+            self.assertEqual(res_delete.status_code, 200)
+            self.assertFalse(model_cls.objects.filter(pk=item_id).exists())
+
+    def test_tc_s27_toggle_used_lookup_active_preserves_existing_records(self):
+        self.client.force_login(self.staff_user)
+
+        toggle_url = reverse(
+            "dashboard_lookup_toggle",
+            kwargs={"lookup_key": "housing_status", "item_id": self.housing_tent.id},
+        )
+        res_off = self.client.post(toggle_url)
+        self.assertEqual(res_off.status_code, 200)
+        self.assertFalse(res_off.json()["item"]["is_active"])
+        self.housing_tent.refresh_from_db()
+        self.assertFalse(self.housing_tent.is_active)
+
+        # Existing record remains intact
+        self.family.refresh_from_db()
+        self.assertEqual(self.family.housing_status_id, self.housing_tent.id)
+
+        # Hidden from active options on dashboard filter
+        dash_res = self.client.get(reverse("dashboard_home"))
+        self.assertNotIn(self.housing_tent, list(dash_res.context["housing_statuses"]))
+
+        # Re-enable
+        res_on = self.client.post(toggle_url)
+        self.assertEqual(res_on.status_code, 200)
+        self.assertTrue(res_on.json()["item"]["is_active"])
+        self.housing_tent.refresh_from_db()
+        self.assertTrue(self.housing_tent.is_active)
+
+    def test_accounts_tab_visible_only_to_primary_admin(self):
+        with patch.dict(os.environ, {"ADMIN_USERNAME": "env_primary_admin"}):
+            # Regular staff does NOT see accounts tab
+            self.client.force_login(self.staff_user)
+            res_staff = self.client.get(reverse("dashboard_settings"))
+            self.assertEqual(res_staff.status_code, 200)
+            self.assertNotContains(res_staff, "إدارة الحسابات")
+
+            # Primary admin sees accounts tab
+            self.client.force_login(self.primary_admin)
+            res_primary = self.client.get(reverse("dashboard_settings"))
+            self.assertEqual(res_primary.status_code, 200)
+            self.assertContains(res_primary, "إدارة الحسابات")

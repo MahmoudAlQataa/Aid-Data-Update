@@ -50,4 +50,29 @@ urlpatterns = [
         dashboard_views.dashboard_family_delete_view,
         name="dashboard_family_delete",
     ),
+    path(
+        "dashboard/settings/",
+        dashboard_views.dashboard_settings_view,
+        name="dashboard_settings",
+    ),
+    path(
+        "dashboard/settings/lookups/<str:lookup_key>/create/",
+        dashboard_views.dashboard_lookup_create_view,
+        name="dashboard_lookup_create",
+    ),
+    path(
+        "dashboard/settings/lookups/<str:lookup_key>/<int:item_id>/update/",
+        dashboard_views.dashboard_lookup_update_view,
+        name="dashboard_lookup_update",
+    ),
+    path(
+        "dashboard/settings/lookups/<str:lookup_key>/<int:item_id>/delete/",
+        dashboard_views.dashboard_lookup_delete_view,
+        name="dashboard_lookup_delete",
+    ),
+    path(
+        "dashboard/settings/lookups/<str:lookup_key>/<int:item_id>/toggle/",
+        dashboard_views.dashboard_lookup_toggle_view,
+        name="dashboard_lookup_toggle",
+    ),
 ]

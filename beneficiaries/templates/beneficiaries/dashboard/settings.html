@@ -1,0 +1,442 @@
+{% extends "beneficiaries/base.html" %}
+
+{% block title %}الإعدادات - لوحة التحكم{% endblock %}
+
+{% block extra_head %}
+<style>
+    .dashboard-container {
+        max-width: 1360px;
+        margin: 0 auto;
+    }
+    .header-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+        flex-wrap: wrap;
+    }
+    .nav-tabs-bar {
+        display: flex;
+        gap: 0.5rem;
+        border-bottom: 2px solid #e5e7eb;
+        margin-bottom: 1.25rem;
+    }
+    .nav-tab-item {
+        padding: 0.65rem 1.25rem;
+        font-weight: 600;
+        color: var(--muted);
+        text-decoration: none;
+        border-bottom: 3px solid transparent;
+        margin-bottom: -2px;
+        transition: all 0.2s ease;
+    }
+    .nav-tab-item:hover {
+        color: var(--primary);
+    }
+    .nav-tab-item.active {
+        color: var(--primary);
+        border-bottom-color: var(--primary);
+    }
+    .sub-tabs-bar {
+        display: flex;
+        gap: 0.5rem;
+        margin-bottom: 1.25rem;
+        flex-wrap: wrap;
+    }
+    .sub-tab-btn {
+        padding: 0.5rem 1rem;
+        border-radius: 0.5rem;
+        background: #f3f4f6;
+        color: #374151;
+        text-decoration: none;
+        font-weight: 600;
+        font-size: 0.9rem;
+        border: 1px solid #d1d5db;
+    }
+    .sub-tab-btn.active {
+        background: var(--primary);
+        color: #ffffff;
+        border-color: var(--primary);
+    }
+    .lookup-card {
+        border: 1px solid #e5e7eb;
+        border-radius: 0.75rem;
+        padding: 1.15rem;
+        margin-bottom: 1.25rem;
+        background: #ffffff;
+    }
+    .lookup-card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+        flex-wrap: wrap;
+        margin-bottom: 0.85rem;
+    }
+    .lookup-card-title {
+        margin: 0;
+        font-size: 1.05rem;
+    }
+    .lookup-add-form {
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+        flex-wrap: wrap;
+    }
+    .lookup-add-form input[type="text"] {
+        width: 240px;
+        padding: 0.45rem 0.65rem;
+        font-size: 0.9rem;
+    }
+    .lookup-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.92rem;
+    }
+    .lookup-table th,
+    .lookup-table td {
+        padding: 0.6rem 0.5rem;
+        border-bottom: 1px solid #e5e7eb;
+        text-align: right;
+        vertical-align: middle;
+    }
+    .lookup-table th {
+        background-color: #f9fafb;
+        font-weight: 700;
+        color: #374151;
+    }
+    .status-pill {
+        display: inline-block;
+        padding: 0.2rem 0.6rem;
+        border-radius: 9999px;
+        font-size: 0.82rem;
+        font-weight: 600;
+    }
+    .status-active {
+        background-color: var(--success-bg);
+        color: var(--success-text);
+    }
+    .status-inactive {
+        background-color: #f3f4f6;
+        color: #4b5563;
+    }
+    .usage-pill {
+        display: inline-block;
+        padding: 0.15rem 0.55rem;
+        border-radius: 9999px;
+        background: #eff6ff;
+        color: #1e40af;
+        font-size: 0.82rem;
+        font-weight: 600;
+    }
+    .actions-group {
+        display: flex;
+        gap: 0.4rem;
+        flex-wrap: wrap;
+        align-items: center;
+    }
+    .btn-sm {
+        padding: 0.35rem 0.7rem;
+        font-size: 0.84rem;
+    }
+    .edit-inline-input {
+        width: 220px !important;
+        padding: 0.35rem 0.55rem !important;
+        font-size: 0.9rem !important;
+    }
+    .muted-note {
+        color: var(--muted);
+        font-size: 0.9rem;
+        margin: 0 0 1rem;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard-container">
+    <header class="card header-bar">
+        <div>
+            <h1 style="margin: 0; font-size: 1.35rem;">الإعدادات</h1>
+            <p style="margin: 0.25rem 0 0; color: var(--muted); font-size: 0.92rem;">
+                مرحباً، {{ request.user.username }}
+            </p>
+        </div>
+        <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
+            <form method="post" action="{% url 'dashboard_logout' %}" style="margin: 0;">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-secondary">تسجيل الخروج</button>
+            </form>
+        </div>
+    </header>
+
+    <nav class="nav-tabs-bar" aria-label="أقسام لوحة التحكم">
+        <a href="{% url 'dashboard_home' %}" class="nav-tab-item">جدول الأسر الكلي</a>
+        <a href="{% url 'dashboard_requests' %}" class="nav-tab-item">طلبات التعديل</a>
+        <a href="{% url 'dashboard_settings' %}" class="nav-tab-item active">الإعدادات</a>
+    </nav>
+
+    <section class="card">
+        <div class="sub-tabs-bar" role="tablist" aria-label="تبويبات الإعدادات">
+            <a href="?tab=lookups" class="sub-tab-btn {% if active_tab == 'lookups' %}active{% endif %}">القوائم المنسدلة</a>
+            <a href="?tab=password" class="sub-tab-btn {% if active_tab == 'password' %}active{% endif %}">كلمة المرور</a>
+            {% if is_primary_admin %}
+            <a href="?tab=accounts" class="sub-tab-btn {% if active_tab == 'accounts' %}active{% endif %}">إدارة الحسابات</a>
+            {% endif %}
+        </div>
+
+        <div id="settings-alert-box" class="alert hidden" role="alert"></div>
+
+        {% if active_tab == 'lookups' %}
+            <p class="muted-note">
+                يمكنك إدارة خيارات القوائم الثلاث أدناه بالاسم العربي فقط. تبقى قائمتا <strong>الجنس</strong> و<strong>الحالة الاجتماعية</strong> ثابتتين برمجياً. لا يمكن حذف أي قيمة مستخدمة في السجلات، لكن يمكنك تعطيلها لإخفائها من النماذج الجديدة.
+            </p>
+
+            {% for group in lookup_groups %}
+            <div class="lookup-card" data-lookup-key="{{ group.key }}">
+                <div class="lookup-card-header">
+                    <h2 class="lookup-card-title">{{ group.label }}</h2>
+                    <form class="lookup-add-form" data-lookup-key="{{ group.key }}">
+                        <input
+                            type="text"
+                            name="name_ar"
+                            placeholder="أدخل اسماً جديداً..."
+                            maxlength="100"
+                            required
+                        >
+                        <button type="submit" class="btn btn-primary btn-sm">إضافة</button>
+                    </form>
+                </div>
+
+                <div style="overflow-x: auto;">
+                    <table class="lookup-table">
+                        <thead>
+                            <tr>
+                                <th>الاسم بالعربي</th>
+                                <th style="width: 110px;">الحالة</th>
+                                <th style="width: 120px;">الاستخدام</th>
+                                <th style="width: 260px;">إجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody id="lookup-tbody-{{ group.key }}">
+                            {% for item in group.items %}
+                            <tr data-item-id="{{ item.id }}" data-lookup-key="{{ group.key }}" data-name="{{ item.name_ar }}" data-is-active="{% if item.is_active %}1{% else %}0{% endif %}" data-usage-count="{{ item.usage_count }}">
+                                <td class="cell-name">{{ item.name_ar }}</td>
+                                <td class="cell-status">
+                                    {% if item.is_active %}
+                                        <span class="status-pill status-active">مفعّل</span>
+                                    {% else %}
+                                        <span class="status-pill status-inactive">معطّل</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="usage-pill">{{ item.usage_count }} سجل</span>
+                                </td>
+                                <td class="actions-group">
+                                    <button type="button" class="btn btn-secondary btn-sm btn-edit-item">تعديل</button>
+                                    <button type="button" class="btn btn-secondary btn-sm btn-toggle-item">
+                                        {% if item.is_active %}تعطيل{% else %}تفعيل{% endif %}
+                                    </button>
+                                    {% if item.can_delete %}
+                                        <button type="button" class="btn btn-danger btn-sm btn-delete-item">حذف</button>
+                                    {% else %}
+                                        <button type="button" class="btn btn-danger btn-sm btn-delete-item" disabled title="لا يمكن حذف قيمة مستخدمة">حذف</button>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr class="empty-row">
+                                <td colspan="4" style="text-align: center; color: var(--muted); padding: 1.25rem;">لا توجد قيم في هذه القائمة بعد.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% endfor %}
+        {% elif active_tab == 'password' %}
+            <div class="alert alert-info">
+                سيتم تفعيل نموذج تغيير كلمة المرور الشخصية في المهمة التالية (TASK-16).
+            </div>
+        {% elif active_tab == 'accounts' and is_primary_admin %}
+            <div class="alert alert-info">
+                سيتم تفعيل إدارة حسابات المراجعين (إضافة/حذف) في المهمة التالية (TASK-17).
+            </div>
+        {% endif %}
+    </section>
+</div>
+
+<form id="csrf-helper-form" class="hidden">{% csrf_token %}</form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const alertBox = document.getElementById("settings-alert-box");
+    const csrfToken = document.querySelector('#csrf-helper-form [name="csrfmiddlewaretoken"]').value;
+
+    function showAlert(type, messages) {
+        if (!alertBox) return;
+        alertBox.className = "alert " + (type === "error" ? "alert-error" : "alert-success");
+        if (Array.isArray(messages)) {
+            alertBox.textContent = messages.join(" ");
+        } else {
+            alertBox.textContent = messages;
+        }
+        alertBox.classList.remove("hidden");
+    }
+
+    function escapeHtml(str) {
+        const div = document.createElement("div");
+        div.textContent = str;
+        return div.innerHTML;
+    }
+
+    function buildRowHtml(lookupKey, item) {
+        const statusHtml = item.is_active
+            ? '<span class="status-pill status-active">مفعّل</span>'
+            : '<span class="status-pill status-inactive">معطّل</span>';
+        const toggleLabel = item.is_active ? "تعطيل" : "تفعيل";
+        const deleteDisabled = item.can_delete ? "" : ' disabled title="لا يمكن حذف قيمة مستخدمة"';
+        return (
+            '<td class="cell-name">' + escapeHtml(item.name_ar) + '</td>' +
+            '<td class="cell-status">' + statusHtml + '</td>' +
+            '<td><span class="usage-pill">' + item.usage_count + ' سجل</span></td>' +
+            '<td class="actions-group">' +
+                '<button type="button" class="btn btn-secondary btn-sm btn-edit-item">تعديل</button>' +
+                '<button type="button" class="btn btn-secondary btn-sm btn-toggle-item">' + toggleLabel + '</button>' +
+                '<button type="button" class="btn btn-danger btn-sm btn-delete-item"' + deleteDisabled + '>حذف</button>' +
+            '</td>'
+        );
+    }
+
+    function updateRow(tr, lookupKey, item) {
+        tr.dataset.itemId = String(item.id);
+        tr.dataset.lookupKey = lookupKey;
+        tr.dataset.name = item.name_ar;
+        tr.dataset.isActive = item.is_active ? "1" : "0";
+        tr.dataset.usageCount = String(item.usage_count);
+        tr.innerHTML = buildRowHtml(lookupKey, item);
+    }
+
+    async function postJson(url, bodyParams) {
+        const resp = await fetch(url, {
+            method: "POST",
+            headers: {
+                "X-CSRFToken": csrfToken,
+                "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+            },
+            body: bodyParams ? bodyParams.toString() : "",
+        });
+        const data = await resp.json();
+        return { ok: resp.ok && data.ok, data: data };
+    }
+
+    document.querySelectorAll(".lookup-add-form").forEach(function (form) {
+        form.addEventListener("submit", async function (e) {
+            e.preventDefault();
+            const lookupKey = form.dataset.lookupKey;
+            const input = form.querySelector('input[name="name_ar"]');
+            const nameVal = input.value.trim();
+            if (!nameVal) {
+                showAlert("error", "الاسم بالعربي إجباري.");
+                return;
+            }
+            const params = new URLSearchParams({ name_ar: nameVal });
+            const res = await postJson("/dashboard/settings/lookups/" + lookupKey + "/create/", params);
+            if (!res.ok) {
+                showAlert("error", res.data.errors || "تعذر إضافة القيمة.");
+                return;
+            }
+            const tbody = document.getElementById("lookup-tbody-" + lookupKey);
+            const emptyRow = tbody.querySelector(".empty-row");
+            if (emptyRow) emptyRow.remove();
+            const tr = document.createElement("tr");
+            updateRow(tr, lookupKey, res.data.item);
+            tbody.appendChild(tr);
+            input.value = "";
+            showAlert("success", res.data.message || "تمت إضافة القيمة بنجاح.");
+        });
+    });
+
+    document.addEventListener("click", async function (e) {
+        const btn = e.target;
+        const tr = btn.closest("tr[data-item-id]");
+        if (!tr) return;
+        const lookupKey = tr.dataset.lookupKey;
+        const itemId = tr.dataset.itemId;
+
+        if (btn.classList.contains("btn-edit-item")) {
+            const nameCell = tr.querySelector(".cell-name");
+            const currentName = tr.dataset.name;
+            if (nameCell.querySelector("input")) return;
+            nameCell.innerHTML =
+                '<div style="display:flex; gap:0.35rem; align-items:center; flex-wrap:wrap;">' +
+                    '<input type="text" class="edit-inline-input" maxlength="100" value="' + escapeHtml(currentName) + '">' +
+                    '<button type="button" class="btn btn-primary btn-sm btn-save-edit">حفظ</button>' +
+                    '<button type="button" class="btn btn-secondary btn-sm btn-cancel-edit">إلغاء</button>' +
+                '</div>';
+            nameCell.querySelector("input").focus();
+            return;
+        }
+
+        if (btn.classList.contains("btn-cancel-edit")) {
+            const nameCell = tr.querySelector(".cell-name");
+            nameCell.textContent = tr.dataset.name;
+            return;
+        }
+
+        if (btn.classList.contains("btn-save-edit")) {
+            const input = tr.querySelector(".edit-inline-input");
+            const newName = input.value.trim();
+            const params = new URLSearchParams({ name_ar: newName });
+            const res = await postJson(
+                "/dashboard/settings/lookups/" + lookupKey + "/" + itemId + "/update/",
+                params
+            );
+            if (!res.ok) {
+                showAlert("error", res.data.errors || "تعذر تحديث الاسم.");
+                return;
+            }
+            updateRow(tr, lookupKey, res.data.item);
+            showAlert("success", res.data.message || "تم تحديث الاسم بنجاح.");
+            return;
+        }
+
+        if (btn.classList.contains("btn-toggle-item")) {
+            const res = await postJson(
+                "/dashboard/settings/lookups/" + lookupKey + "/" + itemId + "/toggle/",
+                null
+            );
+            if (!res.ok) {
+                showAlert("error", res.data.errors || "تعذر تغيير حالة القيمة.");
+                return;
+            }
+            updateRow(tr, lookupKey, res.data.item);
+            showAlert("success", res.data.message || "تم تحديث الحالة بنجاح.");
+            return;
+        }
+
+        if (btn.classList.contains("btn-delete-item")) {
+            if (!confirm("هل أنت متأكد من حذف القيمة \"" + tr.dataset.name + "\" نهائياً؟")) {
+                return;
+            }
+            const res = await postJson(
+                "/dashboard/settings/lookups/" + lookupKey + "/" + itemId + "/delete/",
+                null
+            );
+            if (!res.ok) {
+                showAlert("error", res.data.errors || "تعذر حذف القيمة.");
+                return;
+            }
+            const tbody = tr.parentElement;
+            tr.remove();
+            if (tbody && tbody.children.length === 0) {
+                tbody.innerHTML =
+                    '<tr class="empty-row"><td colspan="4" style="text-align:center; color:var(--muted); padding:1.25rem;">لا توجد قيم في هذه القائمة بعد.</td></tr>';
+            }
+            showAlert("success", res.data.message || "تم حذف القيمة بنجاح.");
+        }
+    });
+});
+</script>
+{% endblock %}

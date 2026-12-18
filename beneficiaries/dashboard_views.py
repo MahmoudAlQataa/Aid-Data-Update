@@ -1,4 +1,5 @@
 from functools import wraps
+import os
 
 from django.contrib.auth import authenticate, login, logout
 from django.core.exceptions import ValidationError
@@ -20,11 +21,18 @@ from .models import (
     UpdateRequest,
 )
 from .services import (
+    EDITABLE_LOOKUPS,
     approve_update_request,
     build_request_diff,
+    count_lookup_usage,
+    create_lookup_item,
+    delete_lookup_item,
+    get_editable_lookup_spec,
     parse_and_validate_admin_family,
     reject_update_request,
     save_admin_family,
+    toggle_lookup_item_active,
+    update_lookup_item,
 )
 from .views import SESSION_FAMILY_KEY
 
@@ -656,3 +664,145 @@ def dashboard_home_view(request):
     if is_partial:
         return render(request, "beneficiaries/dashboard/_table_section.html", context)
     return render(request, "beneficiaries/dashboard/index.html", context)
+
+
+def is_primary_admin(user):
+    """Return True if the authenticated user matches ADMIN_USERNAME from environment."""
+    admin_username = os.environ.get("ADMIN_USERNAME", "").strip()
+    return bool(
+        user
+        and user.is_authenticated
+        and admin_username
+        and user.username == admin_username
+    )
+
+
+def _serialize_lookup_item(lookup_key, item):
+    usage_count = count_lookup_usage(lookup_key, item.id)
+    return {
+        "id": item.id,
+        "name_ar": item.name_ar,
+        "code": item.code,
+        "is_active": item.is_active,
+        "sort_order": item.sort_order,
+        "usage_count": usage_count,
+        "can_delete": usage_count == 0,
+    }
+
+
+def _build_settings_lookups_context():
+    lookup_groups = []
+    for key, (model_cls, label) in EDITABLE_LOOKUPS.items():
+        items = [
+            _serialize_lookup_item(key, item)
+            for item in model_cls.objects.order_by("sort_order", "id")
+        ]
+        lookup_groups.append(
+            {
+                "key": key,
+                "label": label,
+                "items": items,
+            }
+        )
+    return lookup_groups
+
+
+@staff_required
+def dashboard_settings_view(request):
+    """Display the admin settings page with tabs for lookups, password, and accounts."""
+    primary_admin = is_primary_admin(request.user)
+    active_tab = request.GET.get("tab", "lookups").strip()
+    valid_tabs = ["lookups", "password"]
+    if primary_admin:
+        valid_tabs.append("accounts")
+    if active_tab not in valid_tabs:
+        active_tab = "lookups"
+
+    return render(
+        request,
+        "beneficiaries/dashboard/settings.html",
+        {
+            "active_tab": active_tab,
+            "is_primary_admin": primary_admin,
+            "lookup_groups": _build_settings_lookups_context(),
+        },
+    )
+
+
+@staff_required
+@require_POST
+def dashboard_lookup_create_view(request, lookup_key):
+    """Create a new item in one of the editable lookup tables."""
+    try:
+        item = create_lookup_item(lookup_key, request.POST.get("name_ar", ""))
+    except ValidationError as exc:
+        return JsonResponse({"ok": False, "errors": [exc.message]}, status=400)
+    return JsonResponse(
+        {
+            "ok": True,
+            "item": _serialize_lookup_item(lookup_key, item),
+            "message": "تمت إضافة القيمة بنجاح.",
+        },
+        status=201,
+    )
+
+
+@staff_required
+@require_POST
+def dashboard_lookup_update_view(request, lookup_key, item_id):
+    """Update the Arabic display name of an item in an editable lookup table."""
+    try:
+        model_cls, _ = get_editable_lookup_spec(lookup_key)
+    except ValidationError as exc:
+        return JsonResponse({"ok": False, "errors": [exc.message]}, status=400)
+
+    get_object_or_404(model_cls, pk=item_id)
+    try:
+        item = update_lookup_item(lookup_key, item_id, request.POST.get("name_ar", ""))
+    except ValidationError as exc:
+        return JsonResponse({"ok": False, "errors": [exc.message]}, status=400)
+    return JsonResponse(
+        {
+            "ok": True,
+            "item": _serialize_lookup_item(lookup_key, item),
+            "message": "تم تحديث الاسم بنجاح.",
+        }
+    )
+
+
+@staff_required
+@require_POST
+def dashboard_lookup_delete_view(request, lookup_key, item_id):
+    """Delete an unused lookup item; block deletion when referenced."""
+    try:
+        model_cls, _ = get_editable_lookup_spec(lookup_key)
+    except ValidationError as exc:
+        return JsonResponse({"ok": False, "errors": [exc.message]}, status=400)
+
+    get_object_or_404(model_cls, pk=item_id)
+    try:
+        delete_lookup_item(lookup_key, item_id)
+    except ValidationError as exc:
+        return JsonResponse({"ok": False, "errors": [exc.message]}, status=400)
+    return JsonResponse({"ok": True, "message": "تم حذف القيمة بنجاح."})
+
+
+@staff_required
+@require_POST
+def dashboard_lookup_toggle_view(request, lookup_key, item_id):
+    """Toggle is_active status on an editable lookup item."""
+    try:
+        model_cls, _ = get_editable_lookup_spec(lookup_key)
+    except ValidationError as exc:
+        return JsonResponse({"ok": False, "errors": [exc.message]}, status=400)
+
+    get_object_or_404(model_cls, pk=item_id)
+    item = toggle_lookup_item_active(lookup_key, item_id)
+    message = "تم تفعيل القيمة بنجاح." if item.is_active else "تم تعطيل القيمة بنجاح."
+    return JsonResponse(
+        {
+            "ok": True,
+            "item": _serialize_lookup_item(lookup_key, item),
+            "message": message,
+        }
+    )

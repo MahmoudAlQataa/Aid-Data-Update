@@ -1,8 +1,10 @@
 from datetime import date
 from types import SimpleNamespace
+import uuid
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Max, Q
 from django.utils import timezone
 
 from .models import (
@@ -670,3 +672,119 @@ def reject_update_request(update_request, reviewer, note=""):
     locked_req.reviewed_at = timezone.now()
     locked_req.save()
     return locked_req
+
+
+EDITABLE_LOOKUPS = {
+    "housing_status": (HousingStatus, "وضع السكن"),
+    "special_case_type": (SpecialCaseType, "نوع الحالة الخاصة"),
+    "injury_type": (InjuryType, "نوع الإصابة"),
+}
+
+
+def get_editable_lookup_spec(lookup_key):
+    """Return (model_cls, label_ar) for an editable lookup key or raise ValidationError."""
+    spec = EDITABLE_LOOKUPS.get(lookup_key)
+    if spec is None:
+        raise ValidationError("هذه القائمة المنسدلة غير متاحة للتعديل من صفحة الإعدادات.")
+    return spec
+
+
+def count_lookup_usage(lookup_key, item_id):
+    """Count references to a lookup item across Family, UpdateRequest, and member tables."""
+    get_editable_lookup_spec(lookup_key)
+    if lookup_key == "housing_status":
+        return (
+            Family.objects.filter(housing_status_id=item_id).count()
+            + UpdateRequest.objects.filter(housing_status_id=item_id).count()
+        )
+    if lookup_key == "special_case_type":
+        return (
+            Family.objects.filter(
+                Q(head_special_case_type_id=item_id) | Q(spouse_special_case_type_id=item_id)
+            ).count()
+            + UpdateRequest.objects.filter(
+                Q(head_special_case_type_id=item_id) | Q(spouse_special_case_type_id=item_id)
+            ).count()
+            + FamilyMember.objects.filter(special_case_type_id=item_id).count()
+            + UpdateRequestMember.objects.filter(special_case_type_id=item_id).count()
+        )
+    if lookup_key == "injury_type":
+        return (
+            Family.objects.filter(
+                Q(head_injury_type_id=item_id) | Q(spouse_injury_type_id=item_id)
+            ).count()
+            + UpdateRequest.objects.filter(
+                Q(head_injury_type_id=item_id) | Q(spouse_injury_type_id=item_id)
+            ).count()
+            + FamilyMember.objects.filter(injury_type_id=item_id).count()
+            + UpdateRequestMember.objects.filter(injury_type_id=item_id).count()
+        )
+    return 0
+
+
+def _generate_unique_lookup_code(model_cls, lookup_key):
+    """Generate a unique ASCII code for a newly added lookup item."""
+    for _ in range(20):
+        candidate = f"{lookup_key}_{uuid.uuid4().hex[:8]}"[:50]
+        if not model_cls.objects.filter(code=candidate).exists():
+            return candidate
+    raise ValidationError("تعذر توليد معرّف فريد للقيمة الجديدة، يرجى المحاولة مجدداً.")
+
+
+def _validate_lookup_name(model_cls, name_ar, exclude_id=None):
+    cleaned = (name_ar or "").strip()
+    if not cleaned:
+        raise ValidationError("الاسم بالعربي إجباري.")
+    if len(cleaned) > 100:
+        raise ValidationError("الاسم بالعربي يجب ألا يتجاوز 100 حرف.")
+    dup_qs = model_cls.objects.filter(name_ar=cleaned)
+    if exclude_id is not None:
+        dup_qs = dup_qs.exclude(id=exclude_id)
+    if dup_qs.exists():
+        raise ValidationError("هذه القيمة موجودة بالفعل في القائمة.")
+    return cleaned
+
+
+def create_lookup_item(lookup_key, name_ar):
+    """Create a new item in an editable lookup table with auto-generated code and sort_order."""
+    model_cls, _ = get_editable_lookup_spec(lookup_key)
+    cleaned_name = _validate_lookup_name(model_cls, name_ar)
+    max_order = model_cls.objects.aggregate(max_order=Max("sort_order"))["max_order"] or 0
+    code = _generate_unique_lookup_code(model_cls, lookup_key)
+    return model_cls.objects.create(
+        name_ar=cleaned_name,
+        code=code,
+        is_active=True,
+        sort_order=max_order + 1,
+    )
+
+
+def update_lookup_item(lookup_key, item_id, name_ar):
+    """Update the Arabic display name of an item in an editable lookup table."""
+    model_cls, _ = get_editable_lookup_spec(lookup_key)
+    item = model_cls.objects.get(pk=item_id)
+    cleaned_name = _validate_lookup_name(model_cls, name_ar, exclude_id=item.id)
+    item.name_ar = cleaned_name
+    item.save(update_fields=["name_ar"])
+    return item
+
+
+def delete_lookup_item(lookup_key, item_id):
+    """Delete an unused item from an editable lookup table; block deletion if referenced."""
+    model_cls, _ = get_editable_lookup_spec(lookup_key)
+    item = model_cls.objects.get(pk=item_id)
+    usage_count = count_lookup_usage(lookup_key, item.id)
+    if usage_count > 0:
+        raise ValidationError(
+            "لا يمكن حذف هذه القيمة لأنها مستخدمة في سجلات قائمة. يمكنك تعطيلها بدلاً من ذلك."
+        )
+    item.delete()
+
+
+def toggle_lookup_item_active(lookup_key, item_id):
+    """Toggle is_active for an item in an editable lookup table."""
+    model_cls, _ = get_editable_lookup_spec(lookup_key)
+    item = model_cls.objects.get(pk=item_id)
+    item.is_active = not item.is_active
+    item.save(update_fields=["is_active"])
+    return item
