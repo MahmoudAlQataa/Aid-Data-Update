@@ -181,3 +181,24 @@ Lookup Tables (Gender, MaritalStatus, HousingStatus, SpecialCaseType, InjuryType
 5. **سياسة التحقق في واجهة الإعدادات:**
    - كلمة المرور (عند التغيير الشخصي أو عند إضافة مراجع جديد): الشرط الوحيد للطول هو **8 أحرف على الأقل**.
    - اسم المستخدم (عند إضافة مراجع جديد): **حرفان على الأقل** وفريد في `auth_user`.
+
+---
+
+## 9. التعديلات المعتمدة ما قبل المرحلة الثالثة (Schema Amendments)
+
+1. **إضافة حقلي الأبناء في `BaseFamilyData` (`Family` و`UpdateRequest`):**
+   - `male_children_count`: `PositiveSmallIntegerField(null=True, blank=True)` — عدد الأبناء الذكور.
+   - `female_children_count`: `PositiveSmallIntegerField(null=True, blank=True)` — عدد الأبناء الإناث.
+   - في واجهة المستفيد (`/review/`): الحقلان إجباريان (`>= 0`) وبشرط `male_children_count + female_children_count <= family_size`.
+
+2. **إضافة حقل `gender` في `BaseMemberData` (`FamilyMember` و`UpdateRequestMember`):**
+   - `gender`: `ForeignKey(Gender, on_delete=models.PROTECT, null=True, blank=True, related_name="+")` — جنس الفرد.
+   - في واجهة المستفيد (`/review/`): إجباري لكل فرد في جميع الحالات.
+
+3. **تخفيف قيود قاعدة البيانات على `Family` و`FamilyMember` لدعم الإضافة الإدارية السريعة واستيراد الإكسل:**
+   - في `BaseFamilyData`: السماح بالقيم الفارغة (`null=True, blank=True`) للحقول التي كانت إجبارية على مستوى النموذج سابقاً (`head_full_name`, `head_gender`, `marital_status`, `family_size`, `housing_status`)، بحيث يبقى `head_national_id` و`mobile_1` فقط إلزاميين عند الإضافة/التعديل من لوحة الأدمن أو عند الاستيراد من الإكسل.
+   - تبقى جميع قواعد الإلزام والتحقق الصارم مطبقة في طبقة الخدمة الخاصة بواجهة المستفيد (`/review/`).
+
+4. **قاعدة البيانات التجريبية وبيئة النشر:**
+   - يتم حذف قاعدة البيانات التجريبية المحلية (`db.sqlite3`) وإعادة إنشائها بعد تطبيق الترحيلات الجديدة وإعادة تشغيل `seed_demo_data`.
+   - للمرحلة الثالثة (النشر): يُعتمد **Neon Postgres** على **Vercel** عبر `DATABASE_URL` في الإنتاج، مع بقاء **SQLite** للتطوير المحلي.
