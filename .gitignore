@@ -1,14 +1,66 @@
-# Environment variables (never commit real secrets)
+# Environment variables & secrets (never commit real secrets)
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.secret
+
+# Databases & local data (never commit real or local databases)
+db.sqlite3
+db.sqlite3-journal
+db.sqlite3-wal
+db.sqlite3-shm
+*.sqlite
+*.sqlite3
+*.db
+
+# Real beneficiary data & spreadsheets (protect sensitive PII)
+DB-in-Excel/
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+backups/
+*.bak
 
 # Python / Django
 __pycache__/
 *.py[cod]
 *$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+staticfiles/
+media/
+local_settings.py
+*.log
+
+# Virtual environments
 venv/
 .venv/
+env/
+ENV/
 
-# IDE
+# Deployment / platform local state
+.vercel/
+
+# IDEs & Editors
 .vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS & temporary Office lock files
+.DS_Store
+Thumbs.db
+desktop.ini
+~$*
