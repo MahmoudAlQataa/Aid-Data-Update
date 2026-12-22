@@ -9,7 +9,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import IntegrityError
 from django.db.models.deletion import ProtectedError
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -3247,3 +3247,163 @@ class ProductionSettingsTests(TestCase):
         self.assertTrue(loaded["DEBUG"])
         self.assertTrue(loaded["SECRET_KEY"].startswith("django-insecure-"))
         self.assertNotIn("SECURE_SSL_REDIRECT", loaded)
+
+
+class LoginLockoutTests(TestCase):
+    """TASK-23: brute-force lockout by identifier and IP (TC-F45 to TC-F47, TC-S36)."""
+
+    def setUp(self):
+        self.login_url = reverse("login")
+        self.review_url = reverse("review")
+        self.dashboard_login_url = reverse("dashboard_login")
+        self.dashboard_url = reverse("dashboard_home")
+        self.family = Family.objects.create(
+            head_national_id="300000001",
+            mobile_1="0590000301",
+            spouse_national_id="400000001",
+        )
+        get_user_model().objects.create_user(
+            username="lock_staff", password="LockStaffPass123!", is_staff=True
+        )
+
+    def _beneficiary_post(self, national_id, last4, ip="10.0.0.1"):
+        return self.client.post(
+            self.login_url,
+            {"national_id": national_id, "mobile_last4": last4},
+            HTTP_X_FORWARDED_FOR=f"{ip}, 172.16.0.1",
+        )
+
+    def _locked_message(self):
+        from .services import get_login_locked_message
+
+        return get_login_locked_message()
+
+    # --- Failure cases ---
+
+    def test_tc_f45_five_failures_lock_id_even_with_correct_credentials(self):
+        for _ in range(5):
+            response = self._beneficiary_post("300000001", "9999")
+            self.assertContains(response, INVALID_CREDENTIALS_ERROR)
+
+        response = self._beneficiary_post("300000001", "0301")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self._locked_message())
+        self.assertNotIn(SESSION_FAMILY_KEY, self.client.session)
+
+        # Same message for an unknown ID locked the same way: existence is not revealed.
+        for _ in range(5):
+            self._beneficiary_post("399999999", "9999", ip="10.0.0.2")
+        response = self._beneficiary_post("399999999", "9999", ip="10.0.0.2")
+        self.assertContains(response, self._locked_message())
+
+    def test_tc_f45_spouse_attempts_count_as_failures(self):
+        for _ in range(5):
+            response = self._beneficiary_post("400000001", "0301")
+            self.assertContains(response, SPOUSE_LOGIN_ERROR)
+        response = self._beneficiary_post("400000001", "0301")
+        self.assertContains(response, self._locked_message())
+
+    def test_tc_f46_twenty_failures_from_one_ip_lock_that_ip(self):
+        for index in range(20):
+            self._beneficiary_post(f"5000000{index:02d}", "9999")
+
+        response = self._beneficiary_post("300000001", "0301")
+        self.assertContains(response, self._locked_message())
+        self.assertNotIn(SESSION_FAMILY_KEY, self.client.session)
+
+        # Another IP is not affected.
+        response = self._beneficiary_post("300000001", "0301", ip="10.0.0.9")
+        self.assertRedirects(response, self.review_url)
+
+    def test_tc_f46_ip_window_expires_before_reaching_limit(self):
+        from datetime import timedelta as _td
+
+        start = timezone.now()
+        with patch("django.utils.timezone.now", return_value=start):
+            for index in range(19):
+                self._beneficiary_post(f"6000000{index:02d}", "9999")
+        with patch("django.utils.timezone.now", return_value=start + _td(minutes=16)):
+            self._beneficiary_post("600000099", "9999")
+            response = self._beneficiary_post("300000001", "0301")
+        self.assertRedirects(response, self.review_url, fetch_redirect_response=False)
+
+    def test_tc_f47_five_failures_lock_dashboard_username(self):
+        for _ in range(5):
+            response = self.client.post(
+                self.dashboard_login_url,
+                {"username": "lock_staff", "password": "wrong-password"},
+            )
+            self.assertContains(response, "اسم المستخدم أو كلمة المرور غير صحيحة")
+
+        response = self.client.post(
+            self.dashboard_login_url,
+            {"username": "lock_staff", "password": "LockStaffPass123!"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self._locked_message())
+        self.assertFalse(response.wsgi_request.user.is_authenticated)
+
+    @override_settings(LOGIN_LOCKOUT_MAX_FAILURES=2, LOGIN_LOCKOUT_MINUTES=5)
+    def test_lockout_thresholds_are_configurable(self):
+        for _ in range(2):
+            self._beneficiary_post("300000001", "9999")
+        response = self._beneficiary_post("300000001", "0301")
+        self.assertContains(response, self._locked_message())
+        self.assertIn("5 دقيقة", self._locked_message())
+
+    # --- Success cases ---
+
+    def test_tc_s36_login_allowed_after_lock_expires(self):
+        from datetime import timedelta as _td
+
+        start = timezone.now()
+        with patch("django.utils.timezone.now", return_value=start):
+            for _ in range(5):
+                self._beneficiary_post("300000001", "9999")
+            response = self._beneficiary_post("300000001", "0301")
+            self.assertContains(response, self._locked_message())
+
+        with patch("django.utils.timezone.now", return_value=start + _td(minutes=16)):
+            response = self._beneficiary_post("300000001", "0301")
+        self.assertRedirects(response, self.review_url, fetch_redirect_response=False)
+
+    def test_tc_s36_successful_login_resets_identifier_counter(self):
+        from .models import LoginAttempt
+        from .services import beneficiary_lockout_key
+
+        for _ in range(4):
+            self._beneficiary_post("300000001", "9999")
+        response = self._beneficiary_post("300000001", "0301")
+        self.assertRedirects(response, self.review_url)
+        self.assertFalse(
+            LoginAttempt.objects.filter(key=beneficiary_lockout_key("300000001")).exists()
+        )
+
+        self.client.post(reverse("logout"))
+        for _ in range(4):
+            self._beneficiary_post("300000001", "9999")
+        response = self._beneficiary_post("300000001", "0301")
+        self.assertRedirects(response, self.review_url)
+
+    def test_tc_s36_dashboard_success_resets_counter(self):
+        for _ in range(4):
+            self.client.post(
+                self.dashboard_login_url,
+                {"username": "lock_staff", "password": "wrong-password"},
+            )
+        response = self.client.post(
+            self.dashboard_login_url,
+            {"username": "lock_staff", "password": "LockStaffPass123!"},
+        )
+        self.assertRedirects(response, self.dashboard_url, fetch_redirect_response=False)
+
+    def test_client_ip_uses_first_forwarded_value_else_remote_addr(self):
+        from django.test import RequestFactory
+
+        from .services import get_client_ip
+
+        factory = RequestFactory()
+        request = factory.get("/", HTTP_X_FORWARDED_FOR="203.0.113.5, 10.0.0.1")
+        self.assertEqual(get_client_ip(request), "203.0.113.5")
+        request = factory.get("/", REMOTE_ADDR="198.51.100.7")
+        self.assertEqual(get_client_ip(request), "198.51.100.7")

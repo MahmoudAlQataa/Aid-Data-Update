@@ -11,7 +11,17 @@ from .models import (
     SpecialCaseType,
     UpdateRequest,
 )
-from .services import parse_and_validate_review_submission, save_update_request
+from .services import (
+    beneficiary_lockout_key,
+    get_client_ip,
+    get_login_locked_message,
+    ip_lockout_key,
+    is_login_locked,
+    parse_and_validate_review_submission,
+    record_login_failure,
+    reset_login_failures,
+    save_update_request,
+)
 from .validators import validate_mobile_last4, validate_national_id
 
 SPOUSE_LOGIN_ERROR = (
@@ -34,23 +44,31 @@ def login_view(request):
     if request.method == "POST":
         national_id = request.POST.get("national_id", "").strip()
         mobile_last4 = request.POST.get("mobile_last4", "").strip()
+        id_key = beneficiary_lockout_key(national_id) if national_id else None
+        ip_key = ip_lockout_key(get_client_ip(request))
 
-        try:
-            validate_national_id(national_id)
-            validate_mobile_last4(mobile_last4)
-        except ValidationError as exc:
-            error_message = exc.message
+        if is_login_locked(id_key, ip_key):
+            error_message = get_login_locked_message()
         else:
-            family = Family.objects.filter(head_national_id=national_id).first()
-            if family is not None:
-                if family.mobile_1[-4:] == mobile_last4:
+            try:
+                validate_national_id(national_id)
+                validate_mobile_last4(mobile_last4)
+            except ValidationError as exc:
+                error_message = exc.message
+            else:
+                family = Family.objects.filter(head_national_id=national_id).first()
+                if family is not None and family.mobile_1[-4:] == mobile_last4:
+                    reset_login_failures(id_key)
                     request.session[SESSION_FAMILY_KEY] = family.id
                     return redirect("review")
-                error_message = INVALID_CREDENTIALS_ERROR
-            elif Family.objects.filter(spouse_national_id=national_id).exists():
-                error_message = SPOUSE_LOGIN_ERROR
-            else:
-                error_message = INVALID_CREDENTIALS_ERROR
+                if family is None and Family.objects.filter(
+                    spouse_national_id=national_id
+                ).exists():
+                    error_message = SPOUSE_LOGIN_ERROR
+                else:
+                    error_message = INVALID_CREDENTIALS_ERROR
+                # Wrong mobile, unknown ID and spouse ID all count as failed attempts.
+                record_login_failure(id_key, ip_key)
 
     return render(
         request,

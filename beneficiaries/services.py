@@ -1,7 +1,9 @@
 from datetime import date
+from datetime import timedelta
 from types import SimpleNamespace
 import uuid
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -14,6 +16,7 @@ from .models import (
     Gender,
     HousingStatus,
     InjuryType,
+    LoginAttempt,
     MaritalStatus,
     SpecialCaseType,
     UpdateRequest,
@@ -914,3 +917,81 @@ def delete_reviewer_account(user_id, primary_admin_username):
     if primary_admin_username and user.username == primary_admin_username:
         raise ValidationError("لا يمكن حذف حساب الأدمن الرئيسي.")
     user.delete()
+
+
+# ---------------------------------------------------------------------------
+# Login brute-force lockout (docs/PRD.md 7.3)
+# ---------------------------------------------------------------------------
+
+LOGIN_LOCKED_ERROR_TEMPLATE = (
+    "تم إيقاف تسجيل الدخول مؤقتاً بسبب كثرة المحاولات الخاطئة، "
+    "يرجى المحاولة بعد {minutes} دقيقة أو مراجعة المسؤول"
+)
+
+
+def get_login_locked_message():
+    return LOGIN_LOCKED_ERROR_TEMPLATE.format(minutes=settings.LOGIN_LOCKOUT_MINUTES)
+
+
+def get_client_ip(request):
+    """Return the client IP: first X-Forwarded-For value (set by Vercel), else REMOTE_ADDR."""
+    forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    if forwarded_for:
+        first = forwarded_for.split(",")[0].strip()
+        if first:
+            return first
+    return request.META.get("REMOTE_ADDR", "") or "unknown"
+
+
+def beneficiary_lockout_key(national_id):
+    return f"ben-id:{national_id}"[:150]
+
+
+def staff_lockout_key(username):
+    return f"staff-user:{username.lower()}"[:150]
+
+
+def ip_lockout_key(ip_address):
+    return f"ip:{ip_address}"[:150]
+
+
+def is_login_locked(*keys):
+    """True if any of the given keys is currently locked."""
+    keys = [key for key in keys if key]
+    if not keys:
+        return False
+    return LoginAttempt.objects.filter(
+        key__in=keys, locked_until__gt=timezone.now()
+    ).exists()
+
+
+def _record_failure(key, max_failures, use_window):
+    now = timezone.now()
+    window = timedelta(minutes=settings.LOGIN_LOCKOUT_MINUTES)
+    with transaction.atomic():
+        attempt, _ = LoginAttempt.objects.select_for_update().get_or_create(key=key)
+        lock_expired = attempt.locked_until is not None and attempt.locked_until <= now
+        window_expired = use_window and (
+            attempt.first_failure_at is None or attempt.first_failure_at <= now - window
+        )
+        if lock_expired or window_expired or attempt.failures == 0:
+            attempt.failures = 0
+            attempt.first_failure_at = now
+            attempt.locked_until = None
+        attempt.failures += 1
+        if attempt.failures >= max_failures:
+            attempt.locked_until = now + window
+        attempt.save()
+
+
+def record_login_failure(identifier_key, ip_key):
+    """Count a failed login for the identifier (consecutive) and the IP (within the window)."""
+    if identifier_key:
+        _record_failure(identifier_key, settings.LOGIN_LOCKOUT_MAX_FAILURES, use_window=False)
+    if ip_key:
+        _record_failure(ip_key, settings.LOGIN_LOCKOUT_IP_MAX_FAILURES, use_window=True)
+
+
+def reset_login_failures(identifier_key):
+    """A successful login clears the identifier counter (the IP counter keeps its window)."""
+    LoginAttempt.objects.filter(key=identifier_key).delete()

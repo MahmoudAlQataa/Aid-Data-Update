@@ -9,7 +9,7 @@
 - **المرحلة الحالية:** اكتملت مهام المرحلة الأولى (`TASK-01` إلى `TASK-06`) ومهام المرحلة الثانية بكامل محاورها الثلاثة: المحور الأول (`TASK-07` إلى `TASK-10`)، والمحور الثاني (`TASK-11` إلى `TASK-14`)، والمحور الثالث (`TASK-15` إلى `TASK-17`) بنجاح.
 - **التعديلات ما قبل المرحلة الثالثة (`TASK-18` إلى `TASK-21`):** منجزة (Ran 104 tests — OK).
 - **نطاق التركيز الحالي:** **المرحلة الثالثة (Phase 3)** — تم توثيق متطلباتها في `docs/PRD.md` (القسم 7) و`database/schema.md` (القسم 10) و`docs/TEST_CASES.md` (القسم 7)، وتقسيمها إلى المهام `TASK-22` إلى `TASK-28` في `docs/TASKS.md`.
-- **المهمة التالية:** `TASK-23` (حماية تسجيل الدخول من التخمين). تم إنجاز `TASK-22`. تُنفَّذ مهمة واحدة في كل محادثة.
+- **المهمة التالية:** `TASK-24` (حماية أوامر التطوير في الإنتاج). تم إنجاز `TASK-22` و`TASK-23`. تُنفَّذ مهمة واحدة في كل محادثة.
 
 ### ملخص التسليم للمحادثة الجديدة (Phase 3 Handoff)
 
@@ -218,6 +218,14 @@
 - **التحقق:** `manage.py check` (0 issues)، و`manage.py test` (Ran 107 tests — OK)، و`manage.py check --deploy` بمتغيرات إنتاج وهمية (`DJANGO_DEBUG=False`، مفتاح عشوائي مؤقت، نطاق `example-project.vercel.app`) بتحذير واحد متبقٍ: `security.W021` (`SECURE_HSTS_PRELOAD` غير مفعّل) — مقصود، لأن الإدراج في قائمة HSTS preload يخص النطاقات المملوكة ولا ينطبق على نطاق `*.vercel.app` المجاني، وقيمة HSTS المبدئية قصيرة عمداً.
 - **ملاحظة للمستخدم:** يجب إضافة `DJANGO_DEBUG=True` إلى `.env` المحلي، وإلا سيعمل المشروع محلياً بوضع الإنتاج ويرفض التشغيل لغياب `DJANGO_SECRET_KEY`.
 - **Commit:** `feat(settings): read production settings from env and add requirements.txt (TASK-22)`
+
+### [TASK-23] — حماية تسجيل الدخول من التخمين (Login Lockout)
+
+- **التاريخ:** 2026-12-22
+- **ما تم إنجازه:** إضافة نموذج `LoginAttempt` (`key`, `failures`, `first_failure_at`, `locked_until`, `updated_at`) وفق `database/schema.md` (القسم 10) والترحيل `beneficiaries/migrations/0007_loginattempt.py`. إضافة `LOGIN_LOCKOUT_MAX_FAILURES = 5` و`LOGIN_LOCKOUT_IP_MAX_FAILURES = 20` و`LOGIN_LOCKOUT_MINUTES = 15` إلى `config/settings.py`. وفي `beneficiaries/services.py`: `get_client_ip`، ومفاتيح العداد (`ben-id:` و`staff-user:` بأحرف صغيرة و`ip:`)، و`is_login_locked` و`record_login_failure` و`reset_login_failures` و`get_login_locked_message` (رسالة PRD بعدد الدقائق من الإعدادات). عداد المعرّف للمحاولات المتتالية، وعداد الـ IP خلال نافذة 15 دقيقة، والتحديث داخل `transaction.atomic` مع `select_for_update`، وبعد انتهاء القفل يبدأ العد من جديد. تطبيق القفل في `login_view` و`dashboard_login_view` قبل التحقق من البيانات. تُحسب كمحاولة فاشلة: الجوال الخاطئ، والهوية غير الموجودة، ومحاولة الزوج/الزوجة، وكلمة المرور الخاطئة أو حساب غير موظف. أخطاء الصيغة (هوية ليست 9 أرقام أو حقول فارغة) لا تُحسب لأنها لا تختبر بيانات دخول. الدخول الناجح يصفّر عداد المعرّف فقط (وفق `docs/PRD.md` القسم 7.3)، ويبقى عداد الـ IP في نافذته حتى لا يصفّره المهاجم بحساب صحيح واحد. وإضافة 10 اختبارات (`LoginLockoutTests`) تغطي `TC-F45` (ومحاولات الزوج) و`TC-F46` (ومعها انتهاء النافذة وعدم تأثر IP آخر) و`TC-F47` و`TC-S36` (للواجهتين) وقابلية ضبط الحدود بـ `override_settings` واستخراج الـ IP، مع تقديم الوقت عبر `patch` على `timezone.now` دون `sleep`.
+- **سلوك Vercel مع `X-Forwarded-For`:** حسب توثيق Vercel الرسمي (`https://vercel.com/docs/headers/request-headers`، آخر تحديث 2026-11-20)، يحمل `X-Forwarded-For` عنوان IP العام للعميل، ويكتب Vercel فوق هذه الترويسة ولا يمرر عناوين خارجية لمنع انتحال الـ IP. لذلك أخذ أول قيمة منها آمن على Vercel، وعند غيابها (محلياً) يُستخدم `REMOTE_ADDR`.
+- **التحقق:** `makemigrations --check` (No changes detected)، و`migrate` (0007 مطبق محلياً)، و`manage.py check` (0 issues)، و`manage.py test` (Ran 117 tests — OK) دون تراجع في اختبارات الدخول السابقة (`TC-F01` إلى `TC-F04`، `TC-S11`).
+- **Commit:** `feat(auth): add login lockout by identifier and IP (TASK-23)`
 
 ---
 

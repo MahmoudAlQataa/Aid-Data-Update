@@ -181,3 +181,9 @@ if DEBUG:
             'BACKEND': 'django.core.mail.backends.console.EmailBackend',
         },
     }
+
+
+# Login brute-force lockout (docs/PRD.md 7.3)
+LOGIN_LOCKOUT_MAX_FAILURES = 5  # consecutive failures for one identifier
+LOGIN_LOCKOUT_IP_MAX_FAILURES = 20  # failures from one IP within the lockout window
+LOGIN_LOCKOUT_MINUTES = 15

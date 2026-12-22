@@ -261,3 +261,20 @@ class UpdateRequestMember(BaseMemberData):
                 name="unique_update_request_member_national_id",
             )
         ]
+
+
+class LoginAttempt(models.Model):
+    """Failed login counter per identifier or IP address (brute-force lockout)."""
+
+    key = models.CharField(max_length=150, unique=True, db_index=True)
+    failures = models.PositiveIntegerField(default=0)
+    first_failure_at = models.DateTimeField(null=True, blank=True)
+    locked_until = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "محاولة دخول"
+        verbose_name_plural = "محاولات الدخول"
+
+    def __str__(self):
+        return self.key

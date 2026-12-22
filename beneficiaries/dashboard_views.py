@@ -36,7 +36,14 @@ from .services import (
     create_reviewer_account,
     delete_lookup_item,
     delete_reviewer_account,
+    get_client_ip,
     get_editable_lookup_spec,
+    get_login_locked_message,
+    ip_lockout_key,
+    is_login_locked,
+    record_login_failure,
+    reset_login_failures,
+    staff_lockout_key,
     parse_and_validate_admin_family,
     reject_update_request,
     save_admin_family,
@@ -78,12 +85,17 @@ def dashboard_login_view(request):
     if request.method == "POST":
         username = request.POST.get("username", "").strip()
         password = request.POST.get("password", "")
+        user_key = staff_lockout_key(username) if username else None
+        ip_key = ip_lockout_key(get_client_ip(request))
 
-        if not username or not password:
+        if is_login_locked(user_key, ip_key):
+            error_message = get_login_locked_message()
+        elif not username or not password:
             error_message = "يرجى إدخال اسم المستخدم وكلمة المرور."
         else:
             user = authenticate(request, username=username, password=password)
             if user is not None and user.is_active and user.is_staff:
+                reset_login_failures(user_key)
                 login(request, user)
                 # Keep admin and beneficiary sessions strictly separated.
                 request.session.pop(SESSION_FAMILY_KEY, None)
@@ -93,6 +105,7 @@ def dashboard_login_view(request):
                     return redirect(next_url)
                 return redirect("dashboard_home")
             error_message = ADMIN_INVALID_CREDENTIALS_ERROR
+            record_login_failure(user_key, ip_key)
 
     return render(
         request,
