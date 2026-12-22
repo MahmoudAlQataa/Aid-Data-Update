@@ -202,3 +202,18 @@ Lookup Tables (Gender, MaritalStatus, HousingStatus, SpecialCaseType, InjuryType
 4. **قاعدة البيانات التجريبية وبيئة النشر:**
    - يتم حذف قاعدة البيانات التجريبية المحلية (`db.sqlite3`) وإعادة إنشائها بعد تطبيق الترحيلات الجديدة وإعادة تشغيل `seed_demo_data`.
    - للمرحلة الثالثة (النشر): يُعتمد **Neon Postgres** على **Vercel** عبر `DATABASE_URL` في الإنتاج، مع بقاء **SQLite** للتطوير المحلي.
+
+---
+
+## 10. إضافات المرحلة الثالثة (Phase 3 Schema Additions)
+
+1. **جدول `LoginAttempt` (حماية تسجيل الدخول من التخمين — `docs/PRD.md` القسم 7.3):**
+   - `key`: `CharField(max_length=150, unique=True, db_index=True)` — مفتاح العداد بصيغة `ben-id:<رقم الهوية>` أو `staff-user:<اسم المستخدم>` أو `ip:<العنوان>`.
+   - `failures`: `PositiveIntegerField(default=0)` — عدد المحاولات الفاشلة المتتالية.
+   - `first_failure_at`: `DateTimeField(null=True, blank=True)` — بداية نافذة العد (لحد الـ IP خلال 15 دقيقة).
+   - `locked_until`: `DateTimeField(null=True, blank=True)` — نهاية القفل؛ القفل فعّال إذا كانت القيمة في المستقبل.
+   - `updated_at`: `DateTimeField(auto_now=True)`.
+   - يُحفظ في قاعدة البيانات (وليس في الذاكرة أو `LocMemCache`) لأن نسخ Vercel المؤقتة لا تتشارك الذاكرة.
+   - لا يرتبط بأي جدول آخر، ولا يمس بيانات `Family` أو `UpdateRequest`.
+
+2. **لا تغييرات على جداول البيانات الأصلية للاستيراد:** جداول `Family` و`FamilyMember` تقبل الحقول الناقصة منذ التعديلات (القسم 9)، ويبقى `head_national_id` (فريد) و`mobile_1` إلزاميين. أي تغيير إضافي يظهر أثناء كتابة أمر الاستيراد يتطلب موافقة المستخدم أولاً.
