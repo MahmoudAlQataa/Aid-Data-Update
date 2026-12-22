@@ -223,8 +223,32 @@ class LookupSeedAndModelSuccessTests(TestCase):
         self.assertIn("400100201", str(req_member))
 
 
+@override_settings(DEBUG=True)
 class SeedDemoDataCommandTests(TestCase):
     """Tests for seed_demo_data management command (failure-first and idempotency)."""
+
+    @override_settings(DEBUG=False)
+    def test_tc_f48_seed_command_refused_in_production(self):
+        with self.assertRaises(CommandError) as ctx:
+            call_command("seed_demo_data", stdout=StringIO())
+        self.assertIn("DJANGO_DEBUG=False", str(ctx.exception))
+        self.assertEqual(Family.objects.count(), 0)
+        self.assertEqual(FamilyMember.objects.count(), 0)
+        self.assertEqual(UpdateRequest.objects.count(), 0)
+        self.assertEqual(UpdateRequestMember.objects.count(), 0)
+
+    @override_settings(DEBUG=False)
+    def test_tc_s37_create_initial_admin_works_in_production(self):
+        env = {
+            "ADMIN_USERNAME": "prod_admin",
+            "ADMIN_PASSWORD": "ProdAdminPassword123!",
+            "ADMIN_EMAIL": "admin@example.com",
+        }
+        with patch.dict(os.environ, env, clear=False):
+            call_command("create_initial_admin", stdout=StringIO())
+        admin_user = get_user_model().objects.get(username="prod_admin")
+        self.assertTrue(admin_user.is_staff)
+        self.assertTrue(admin_user.is_superuser)
 
     def test_seed_command_fails_when_lookups_missing(self):
         Gender.objects.all().delete()
@@ -2754,6 +2778,7 @@ class SchemaAmendmentModelTests(TestCase):
         with self.assertRaises(ProtectedError):
             female.delete()
 
+    @override_settings(DEBUG=True)
     def test_seed_demo_data_populates_new_fields_idempotently(self):
         out = StringIO()
         call_command("seed_demo_data", stdout=out)

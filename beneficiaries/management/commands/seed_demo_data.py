@@ -1,5 +1,6 @@
 from datetime import date
 
+from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
@@ -19,8 +20,16 @@ from beneficiaries.models import (
 class Command(BaseCommand):
     help = "تهيئة بيانات أسر تجريبية متنوعة للتطوير والاختبار (idempotent)."
 
-    @transaction.atomic
     def handle(self, *args, **options):
+        if not settings.DEBUG:
+            raise CommandError(
+                "أمر seed_demo_data مخصص للتطوير فقط ولا يعمل عند DJANGO_DEBUG=False "
+                "(بيئة الإنتاج). لم تُكتب أي بيانات."
+            )
+        self._seed()
+
+    @transaction.atomic
+    def _seed(self):
         try:
             male = Gender.objects.get(code="male")
             female = Gender.objects.get(code="female")

@@ -9,7 +9,7 @@
 - **المرحلة الحالية:** اكتملت مهام المرحلة الأولى (`TASK-01` إلى `TASK-06`) ومهام المرحلة الثانية بكامل محاورها الثلاثة: المحور الأول (`TASK-07` إلى `TASK-10`)، والمحور الثاني (`TASK-11` إلى `TASK-14`)، والمحور الثالث (`TASK-15` إلى `TASK-17`) بنجاح.
 - **التعديلات ما قبل المرحلة الثالثة (`TASK-18` إلى `TASK-21`):** منجزة (Ran 104 tests — OK).
 - **نطاق التركيز الحالي:** **المرحلة الثالثة (Phase 3)** — تم توثيق متطلباتها في `docs/PRD.md` (القسم 7) و`database/schema.md` (القسم 10) و`docs/TEST_CASES.md` (القسم 7)، وتقسيمها إلى المهام `TASK-22` إلى `TASK-28` في `docs/TASKS.md`.
-- **المهمة التالية:** `TASK-24` (حماية أوامر التطوير في الإنتاج). تم إنجاز `TASK-22` و`TASK-23`. تُنفَّذ مهمة واحدة في كل محادثة.
+- **المهمة التالية:** `TASK-25` (دعم Postgres (Neon) والملفات الثابتة). تم إنجاز `TASK-22` إلى `TASK-24`. تُنفَّذ مهمة واحدة في كل محادثة.
 
 ### ملخص التسليم للمحادثة الجديدة (Phase 3 Handoff)
 
@@ -226,6 +226,13 @@
 - **سلوك Vercel مع `X-Forwarded-For`:** حسب توثيق Vercel الرسمي (`https://vercel.com/docs/headers/request-headers`، آخر تحديث 2026-11-20)، يحمل `X-Forwarded-For` عنوان IP العام للعميل، ويكتب Vercel فوق هذه الترويسة ولا يمرر عناوين خارجية لمنع انتحال الـ IP. لذلك أخذ أول قيمة منها آمن على Vercel، وعند غيابها (محلياً) يُستخدم `REMOTE_ADDR`.
 - **التحقق:** `makemigrations --check` (No changes detected)، و`migrate` (0007 مطبق محلياً)، و`manage.py check` (0 issues)، و`manage.py test` (Ran 117 tests — OK) دون تراجع في اختبارات الدخول السابقة (`TC-F01` إلى `TC-F04`، `TC-S11`).
 - **Commit:** `feat(auth): add login lockout by identifier and IP (TASK-23)`
+
+### [TASK-24] — حماية أوامر التطوير في الإنتاج
+
+- **التاريخ:** 2026-12-22
+- **ما تم إنجازه:** في `beneficiaries/management/commands/seed_demo_data.py` يفحص `handle` قيمة `settings.DEBUG` أولاً، ويرفع `CommandError` برسالة عربية واضحة عند `DEBUG=False` قبل أي قراءة أو كتابة. ونُقلت الكتابة إلى دالة `_seed` داخل `transaction.atomic`. أما `create_initial_admin` فلم يتغير، ويعمل عند `DEBUG=False`. وأُضيف اختباران إلى `SeedDemoDataCommandTests`: `TC-F48` (رفض الأمر وعدم كتابة أي أسرة أو فرد أو طلب) و`TC-S37` (إنشاء الأدمن عند `DEBUG=False`). ولأن مشغّل اختبارات Django يفرض `DEBUG=False` دائماً، أُضيف `@override_settings(DEBUG=True)` إلى اختبارات `seed_demo_data` القائمة (`SeedDemoDataCommandTests` و`test_seed_demo_data_populates_new_fields_idempotently`).
+- **التحقق:** `manage.py check` (0 issues)، و`manage.py test` (Ran 119 tests — OK)، وتشغيل `seed_demo_data` يدوياً مع `DJANGO_DEBUG=False` ومفتاح مؤقت رُفض برسالة الخطأ.
+- **Commit:** `feat(commands): block seed_demo_data when DEBUG is False (TASK-24)`
 
 ---
 
