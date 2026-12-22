@@ -3109,3 +3109,97 @@ class AdminAmendmentsTests(TestCase):
         self.assertEqual(
             self.existing.members.get(national_id="300000901").gender, self.gender_female
         )
+
+
+class AmendmentsEndToEndTests(TestCase):
+    """TASK-21: full amendments flow from admin quick-add to beneficiary submit to admin approval."""
+
+    def setUp(self):
+        User = get_user_model()
+        self.staff_user = User.objects.create_user(
+            username="e2e_admin", password="StrongAdminPassword123!", is_staff=True
+        )
+        self.gender_male = Gender.objects.get(code="male")
+        self.gender_female = Gender.objects.get(code="female")
+        self.marital_married = MaritalStatus.objects.get(code="married")
+        self.housing_tent = HousingStatus.objects.get(code="tent")
+
+    def test_admin_quick_add_then_beneficiary_completes_then_admin_approves(self):
+        admin_client = Client()
+        admin_client.force_login(self.staff_user)
+        beneficiary_client = Client()
+
+        # 1) Admin adds a family with national ID and mobile only (TC-S33)
+        create_res = admin_client.post(
+            reverse("dashboard_family_create"),
+            {"head_national_id": "210000001", "mobile_1": "0592100001"},
+        )
+        self.assertEqual(create_res.status_code, 201)
+        family = Family.objects.get(head_national_id="210000001")
+
+        # 2) Beneficiary logs in; submitting without completing data fails (TC-F43)
+        login_res = beneficiary_client.post(
+            reverse("login"), {"national_id": "210000001", "mobile_last4": "0001"}
+        )
+        self.assertRedirects(login_res, reverse("review"))
+        incomplete_res = beneficiary_client.post(
+            reverse("review"), {"mobile_1": "0592100001", "member_count": "0"}
+        )
+        self.assertEqual(incomplete_res.status_code, 200)
+        self.assertContains(incomplete_res, "حقل عدد الأبناء الذكور إجباري.")
+        self.assertFalse(UpdateRequest.objects.filter(family=family).exists())
+
+        # 3) Beneficiary completes data with zero female children and a gendered member
+        #    (TC-S31, TC-S32)
+        submit_res = beneficiary_client.post(
+            reverse("review"),
+            {
+                "head_full_name": "مازن فؤاد سليم داود",
+                "head_gender": str(self.gender_male.id),
+                "marital_status": str(self.marital_married.id),
+                "mobile_1": "0592100001",
+                "mobile_2": "",
+                "family_size": "3",
+                "male_children_count": "1",
+                "female_children_count": "0",
+                "housing_status": str(self.housing_tent.id),
+                "spouse_national_id": "210000002",
+                "spouse_full_name": "سلوى مازن",
+                "member_count": "1",
+                "member_0_full_name": "فؤاد مازن فؤاد",
+                "member_0_national_id": "310000001",
+                "member_0_gender": str(self.gender_male.id),
+                "member_0_is_child": "on",
+                "member_0_birth_date": "2018-06-15",
+            },
+        )
+        self.assertRedirects(submit_res, reverse("review"))
+        update_request = UpdateRequest.objects.get(family=family)
+        family.refresh_from_db()
+        self.assertIsNone(family.head_full_name)
+        self.assertIsNone(family.male_children_count)
+
+        # 4) Admin sees the new fields in the request diff and approves (TC-S34)
+        detail = admin_client.get(
+            reverse("dashboard_request_detail", args=[update_request.id])
+        ).json()["request"]
+        self.assertEqual(detail["male_children_count"], 1)
+        self.assertEqual(detail["female_children_count"], 0)
+        self.assertEqual(detail["diff"]["family_changes"]["male_children_count"]["old_display"], "-")
+        self.assertEqual(detail["diff"]["member_diffs"][0]["change_type"], "new")
+        self.assertEqual(detail["diff"]["member_diffs"][0]["gender_name"], "ذكر")
+
+        approve_res = admin_client.post(
+            reverse("dashboard_request_approve", args=[update_request.id])
+        )
+        self.assertEqual(approve_res.status_code, 200)
+
+        # 5) Approved values are migrated and shown in the family preview modal
+        preview = admin_client.get(
+            reverse("dashboard_family_detail", args=[family.id])
+        ).json()["family"]
+        self.assertEqual(preview["head_full_name"], "مازن فؤاد سليم داود")
+        self.assertEqual(preview["male_children_count"], 1)
+        self.assertEqual(preview["female_children_count"], 0)
+        self.assertEqual(preview["members"][0]["gender_name"], "ذكر")
+        self.assertEqual(preview["request_status_code"], UpdateRequest.Status.APPROVED)

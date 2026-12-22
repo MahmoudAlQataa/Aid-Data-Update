@@ -192,6 +192,13 @@
 - **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 103 tests — OK).
 - **Commit:** `feat(dashboard): relax admin family validation and show new fields in modals (TASK-20)`
 
+### [TASK-21] — [تعديل] اختبارات التعديلات الشاملة وتحديث التوثيق
+
+- **التاريخ:** 2026-12-22
+- **ما تم إنجازه:** مراجعة تغطية حالات اختبار التعديلات كاملة في `beneficiaries/tests.py`: `TC-F40` و`TC-F41` و`TC-F43` و`TC-S31` و`TC-S32` (`ReviewAmendmentsTests` — TASK-19)، و`TC-F42` و`TC-S33` و`TC-S34` (`AdminAmendmentsTests` — TASK-20)، و`SchemaAmendmentModelTests` للنماذج (TASK-18). وإضافة اختبار تكامل شامل (`AmendmentsEndToEndTests`) يمر بالمسار كاملاً: إضافة أسرة من الأدمن بالهوية والجوال فقط، ثم رفض حفظ المستفيد قبل استكمال الحقول، ثم حفظه بعدد أبناء `0` وفرد محدد الجنس، ثم ظهور الحقول الجديدة في فروقات الطلب وقبوله، وانتقال القيم إلى `Family` و`FamilyMember` ونافذة المعاينة.
+- **التحقق:** `manage.py check` (0 issues)، و`makemigrations --check` (No changes detected)، و `manage.py test` (Ran 104 tests — OK) دون أي تراجع في اختبارات المراحل السابقة. التعديلات (TASK-18 إلى TASK-21) مكتملة والمشروع جاهز للانتقال للمرحلة الثالثة.
+- **Commit:** `test(amendments): add end-to-end amendments flow and close TASK-21`
+
 ---
 
 ## نقاط التوقف والمزامنة (Checkpoints & Sync)
