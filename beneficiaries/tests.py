@@ -3203,3 +3203,47 @@ class AmendmentsEndToEndTests(TestCase):
         self.assertEqual(preview["female_children_count"], 0)
         self.assertEqual(preview["members"][0]["gender_name"], "ذكر")
         self.assertEqual(preview["request_status_code"], UpdateRequest.Status.APPROVED)
+
+
+class ProductionSettingsTests(TestCase):
+    """TASK-22: production settings are read from environment variables (TC-F44, TC-S35)."""
+
+    SETTINGS_PATH = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config", "settings.py"
+    )
+
+    def _load_settings(self, **env):
+        import runpy
+
+        with patch.dict(os.environ, env):
+            return runpy.run_path(self.SETTINGS_PATH)
+
+    def test_missing_secret_key_in_production_raises(self):
+        from django.core.exceptions import ImproperlyConfigured
+
+        with self.assertRaises(ImproperlyConfigured):
+            self._load_settings(DJANGO_DEBUG="False", DJANGO_SECRET_KEY="")
+
+    def test_production_settings_enable_secure_options(self):
+        loaded = self._load_settings(
+            DJANGO_DEBUG="False",
+            DJANGO_SECRET_KEY="test-only-" + "x" * 50,
+            DJANGO_ALLOWED_HOSTS="example.test, www.example.test",
+            DJANGO_CSRF_TRUSTED_ORIGINS="https://example.test",
+        )
+        self.assertFalse(loaded["DEBUG"])
+        self.assertEqual(loaded["ALLOWED_HOSTS"], ["example.test", "www.example.test"])
+        self.assertEqual(loaded["CSRF_TRUSTED_ORIGINS"], ["https://example.test"])
+        self.assertTrue(loaded["SESSION_COOKIE_SECURE"])
+        self.assertTrue(loaded["CSRF_COOKIE_SECURE"])
+        self.assertTrue(loaded["SECURE_SSL_REDIRECT"])
+        self.assertEqual(loaded["SECURE_PROXY_SSL_HEADER"], ("HTTP_X_FORWARDED_PROTO", "https"))
+        self.assertGreater(loaded["SECURE_HSTS_SECONDS"], 0)
+        self.assertEqual(loaded["TIME_ZONE"], "Asia/Gaza")
+        self.assertEqual(loaded["LANGUAGE_CODE"], "ar")
+
+    def test_debug_uses_development_key_fallback(self):
+        loaded = self._load_settings(DJANGO_DEBUG="True", DJANGO_SECRET_KEY="")
+        self.assertTrue(loaded["DEBUG"])
+        self.assertTrue(loaded["SECRET_KEY"].startswith("django-insecure-"))
+        self.assertNotIn("SECURE_SSL_REDIRECT", loaded)

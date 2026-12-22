@@ -9,7 +9,7 @@
 - **المرحلة الحالية:** اكتملت مهام المرحلة الأولى (`TASK-01` إلى `TASK-06`) ومهام المرحلة الثانية بكامل محاورها الثلاثة: المحور الأول (`TASK-07` إلى `TASK-10`)، والمحور الثاني (`TASK-11` إلى `TASK-14`)، والمحور الثالث (`TASK-15` إلى `TASK-17`) بنجاح.
 - **التعديلات ما قبل المرحلة الثالثة (`TASK-18` إلى `TASK-21`):** منجزة (Ran 104 tests — OK).
 - **نطاق التركيز الحالي:** **المرحلة الثالثة (Phase 3)** — تم توثيق متطلباتها في `docs/PRD.md` (القسم 7) و`database/schema.md` (القسم 10) و`docs/TEST_CASES.md` (القسم 7)، وتقسيمها إلى المهام `TASK-22` إلى `TASK-28` في `docs/TASKS.md`.
-- **المهمة التالية:** `TASK-22` (إعدادات الإنتاج من متغيرات البيئة و`requirements.txt`). تُنفَّذ مهمة واحدة في كل محادثة.
+- **المهمة التالية:** `TASK-23` (حماية تسجيل الدخول من التخمين). تم إنجاز `TASK-22`. تُنفَّذ مهمة واحدة في كل محادثة.
 
 ### ملخص التسليم للمحادثة الجديدة (Phase 3 Handoff)
 
@@ -210,6 +210,14 @@
 - **ما تم إنجازه:** مراجعة تغطية حالات اختبار التعديلات كاملة في `beneficiaries/tests.py`: `TC-F40` و`TC-F41` و`TC-F43` و`TC-S31` و`TC-S32` (`ReviewAmendmentsTests` — TASK-19)، و`TC-F42` و`TC-S33` و`TC-S34` (`AdminAmendmentsTests` — TASK-20)، و`SchemaAmendmentModelTests` للنماذج (TASK-18). وإضافة اختبار تكامل شامل (`AmendmentsEndToEndTests`) يمر بالمسار كاملاً: إضافة أسرة من الأدمن بالهوية والجوال فقط، ثم رفض حفظ المستفيد قبل استكمال الحقول، ثم حفظه بعدد أبناء `0` وفرد محدد الجنس، ثم ظهور الحقول الجديدة في فروقات الطلب وقبوله، وانتقال القيم إلى `Family` و`FamilyMember` ونافذة المعاينة.
 - **التحقق:** `manage.py check` (0 issues)، و`makemigrations --check` (No changes detected)، و `manage.py test` (Ran 104 tests — OK) دون أي تراجع في اختبارات المراحل السابقة. التعديلات (TASK-18 إلى TASK-21) مكتملة والمشروع جاهز للانتقال للمرحلة الثالثة.
 - **Commit:** `test(amendments): add end-to-end amendments flow and close TASK-21`
+
+### [TASK-22] — إعدادات الإنتاج من متغيرات البيئة و`requirements.txt`
+
+- **التاريخ:** 2026-12-22
+- **ما تم إنجازه:** في `config/settings.py`: دالتا `_env_bool` و`_env_list`، وقراءة `DJANGO_DEBUG` (الافتراضي `False`) و`DJANGO_SECRET_KEY` و`DJANGO_ALLOWED_HOSTS` و`DJANGO_CSRF_TRUSTED_ORIGINS` (مفصولة بفواصل) من البيئة بعد `_load_dotenv`. المفتاح القديم أصبح `_DEV_SECRET_KEY` احتياطياً للتطوير فقط عند `DEBUG=True`، ويُرفع `ImproperlyConfigured` عند `DEBUG=False` وغياب المفتاح أو فراغه. عند `DEBUG=False` تُفعَّل `SESSION_COOKIE_SECURE` و`CSRF_COOKIE_SECURE` و`SECURE_SSL_REDIRECT` و`SECURE_PROXY_SSL_HEADER` و`SECURE_HSTS_SECONDS = 3600` و`SECURE_HSTS_INCLUDE_SUBDOMAINS`. وضبط `TIME_ZONE = "Asia/Gaza"` و`LANGUAGE_CODE = "ar"`. وأصبح `MAILERS` (الـ console backend) معرّفاً عند `DEBUG=True` فقط، لأن `check --deploy` في Django 6.1 يعطي خطأ `mail.E001` مع الـ console backend والمشروع لا يرسل بريداً. وتحديث `.env.example` بالمتغيرات الجديدة (بدون قيم سرية، مع `DJANGO_DEBUG=True`)، وإنشاء `requirements.txt` (`asgiref==3.13.0`, `Django==6.1.4`, `sqlparse==0.6.1`, `tzdata==2026.6`)، وتحديث قسم التشغيل المحلي في `README.md`. وإضافة 3 اختبارات (`ProductionSettingsTests`) تحمّل `settings.py` عبر `runpy` مع بيئة وهمية: `TC-F44` (غياب المفتاح في الإنتاج)، و`TC-S35` (الخيارات الآمنة والقوائم والمنطقة الزمنية واللغة)، واحتياطي مفتاح التطوير.
+- **التحقق:** `manage.py check` (0 issues)، و`manage.py test` (Ran 107 tests — OK)، و`manage.py check --deploy` بمتغيرات إنتاج وهمية (`DJANGO_DEBUG=False`، مفتاح عشوائي مؤقت، نطاق `example-project.vercel.app`) بتحذير واحد متبقٍ: `security.W021` (`SECURE_HSTS_PRELOAD` غير مفعّل) — مقصود، لأن الإدراج في قائمة HSTS preload يخص النطاقات المملوكة ولا ينطبق على نطاق `*.vercel.app` المجاني، وقيمة HSTS المبدئية قصيرة عمداً.
+- **ملاحظة للمستخدم:** يجب إضافة `DJANGO_DEBUG=True` إلى `.env` المحلي، وإلا سيعمل المشروع محلياً بوضع الإنتاج ويرفض التشغيل لغياب `DJANGO_SECRET_KEY`.
+- **Commit:** `feat(settings): read production settings from env and add requirements.txt (TASK-22)`
 
 ---
 

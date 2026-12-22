@@ -107,7 +107,8 @@ Aid-Data-Update/
 ├── database/               # schema.md — تصميم قاعدة البيانات
 ├── RULES/                  # منهجية العمل وإرشادات إعداد البيئة (WORKSPACE_GUIDE.md)
 ├── AGENTS.md               # قواعد العمل والحوكمة للوكلاء
-├── .env.example            # قالب متغيرات البيئة (حساب الأدمن الرئيسي)
+├── .env.example            # قالب متغيرات البيئة (إعدادات Django وحساب الأدمن الرئيسي)
+├── requirements.txt        # الحزم المثبّتة بإصداراتها
 ├── .gitattributes          # إلزام نهايات الأسطر LF
 ├── manage.py               # أداة إدارة وتشغيل Django
 └── README.md               # نقطة الدخول الرئيسية للمشروع
@@ -125,15 +126,21 @@ Aid-Data-Update/
    .\venv\Scripts\Activate.ps1
    ```
 
-2. إنشاء ملف `.env` من القالب `.env.example` وتعبئة `ADMIN_USERNAME` و`ADMIN_PASSWORD` و`ADMIN_EMAIL`.
+2. تثبيت المتطلبات (عند إنشاء بيئة جديدة):
 
-3. تطبيق ترحيلات قاعدة البيانات:
+   ```powershell
+   pip install -r requirements.txt
+   ```
+
+3. إنشاء ملف `.env` من القالب `.env.example` وتعبئة `ADMIN_USERNAME` و`ADMIN_PASSWORD` و`ADMIN_EMAIL`، مع إبقاء `DJANGO_DEBUG=True` للتطوير المحلي (الافتراضي عند غيابه `False`، وعندها يصبح `DJANGO_SECRET_KEY` إلزامياً). متغيرات الإنتاج (`DJANGO_SECRET_KEY` و`DJANGO_ALLOWED_HOSTS` و`DJANGO_CSRF_TRUSTED_ORIGINS`) موضحة في `docs/PRD.md` (القسم 7.2).
+
+4. تطبيق ترحيلات قاعدة البيانات:
 
    ```powershell
    python manage.py migrate
    ```
 
-4. إنشاء حساب الأدمن الرئيسي (من قيم `.env`) وتعبئة بيانات تجريبية للتطوير:
+5. إنشاء حساب الأدمن الرئيسي (من قيم `.env`) وتعبئة بيانات تجريبية للتطوير:
 
    ```powershell
    python manage.py create_initial_admin
@@ -143,15 +150,15 @@ Aid-Data-Update/
    python manage.py seed_demo_data
    ```
 
-5. تشغيل خادم التطوير المحلي:
+6. تشغيل خادم التطوير المحلي:
 
    ```powershell
    python manage.py runserver
    ```
 
-6. فتح المتصفح على العنوان: `http://127.0.0.1:8000/` (واجهة المستفيد) أو `http://127.0.0.1:8000/dashboard/` (لوحة الأدمن).
+7. فتح المتصفح على العنوان: `http://127.0.0.1:8000/` (واجهة المستفيد) أو `http://127.0.0.1:8000/dashboard/` (لوحة الأدمن).
 
-7. فحص المشروع وتشغيل الاختبارات:
+8. فحص المشروع وتشغيل الاختبارات:
 
    ```powershell
    python manage.py check
