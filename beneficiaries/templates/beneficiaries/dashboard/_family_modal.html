@@ -46,31 +46,33 @@
             <h3 class="modal-section-title">تعديل البيانات الأساسية لرب الأسرة</h3>
             <div class="form-grid-2">
                 <div>
-                    <label for="edit-head-national-id">رقم هوية رب الأسرة (9 أرقام)</label>
+                    <label for="edit-head-national-id">رقم هوية رب الأسرة (9 أرقام) *</label>
                     <input type="text" id="edit-head-national-id" name="head_national_id" maxlength="9" required>
                 </div>
                 <div>
-                    <label for="edit-head-full-name">الاسم رباعي</label>
-                    <input type="text" id="edit-head-full-name" name="head_full_name" required>
+                    <label for="edit-head-full-name">الاسم رباعي (اختياري)</label>
+                    <input type="text" id="edit-head-full-name" name="head_full_name">
                 </div>
                 <div>
-                    <label for="edit-head-gender">الجنس</label>
-                    <select id="edit-head-gender" name="head_gender" required>
+                    <label for="edit-head-gender">الجنس (اختياري)</label>
+                    <select id="edit-head-gender" name="head_gender">
+                        <option value="">-- غير محدد --</option>
                         {% for item in genders %}
                         <option value="{{ item.id }}">{{ item.name_ar }}</option>
                         {% endfor %}
                     </select>
                 </div>
                 <div>
-                    <label for="edit-marital-status">الحالة الاجتماعية</label>
-                    <select id="edit-marital-status" name="marital_status" required>
+                    <label for="edit-marital-status">الحالة الاجتماعية (اختياري)</label>
+                    <select id="edit-marital-status" name="marital_status">
+                        <option value="">-- غير محدد --</option>
                         {% for item in marital_statuses %}
                         <option value="{{ item.id }}" data-code="{{ item.code }}">{{ item.name_ar }}</option>
                         {% endfor %}
                     </select>
                 </div>
                 <div>
-                    <label for="edit-mobile-1">رقم الجوال 1</label>
+                    <label for="edit-mobile-1">رقم الجوال 1 *</label>
                     <input type="text" id="edit-mobile-1" name="mobile_1" maxlength="10" required>
                 </div>
                 <div>
@@ -78,12 +80,13 @@
                     <input type="text" id="edit-mobile-2" name="mobile_2" maxlength="10">
                 </div>
                 <div>
-                    <label for="edit-family-size">عدد الأفراد</label>
-                    <input type="number" id="edit-family-size" name="family_size" min="1" required>
+                    <label for="edit-family-size">عدد الأفراد (اختياري)</label>
+                    <input type="number" id="edit-family-size" name="family_size" min="1">
                 </div>
                 <div>
-                    <label for="edit-housing-status">وضع السكن</label>
-                    <select id="edit-housing-status" name="housing_status" required>
+                    <label for="edit-housing-status">وضع السكن (اختياري)</label>
+                    <select id="edit-housing-status" name="housing_status">
+                        <option value="">-- غير محدد --</option>
                         {% for item in housing_statuses %}
                         <option value="{{ item.id }}">{{ item.name_ar }}</option>
                         {% endfor %}

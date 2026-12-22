@@ -399,7 +399,7 @@ document.addEventListener("DOMContentLoaded", function () {
         return `
             <div class="detail-item${changedClass}">
                 <div class="detail-label">${escapeHtml(label)}</div>
-                <div class="detail-value">${escapeHtml(value)}</div>
+                <div class="detail-value">${escapeHtml(value === null || value === undefined || value === "" ? "-" : value)}</div>
                 ${oldHtml}
             </div>
         `;
@@ -450,6 +450,8 @@ document.addEventListener("DOMContentLoaded", function () {
             ["الجوال 1", req.mobile_1, fChanges.mobile_1],
             ["الجوال 2", req.mobile_2 || "-", fChanges.mobile_2],
             ["عدد الأفراد", req.family_size, fChanges.family_size],
+            ["عدد الأبناء الذكور", req.male_children_count, fChanges.male_children_count],
+            ["عدد الأبناء الإناث", req.female_children_count, fChanges.female_children_count],
             ["وضع السكن", req.housing_status_name, fChanges.housing_status],
         ];
         if (req.head_is_injured || fChanges.head_is_injured) {
@@ -544,6 +546,7 @@ document.addEventListener("DOMContentLoaded", function () {
                         <tr${rowStyle}>
                             <td class="ltr-cell">${escapeHtml(m.national_id)}</td>
                             <td>${escapeHtml(m.full_name)}</td>
+                            <td>${escapeHtml(m.gender_name || "-")}</td>
                             <td>${escapeHtml((m.statuses || []).join("، ") || "-")}</td>
                             <td>${escapeHtml(m.details || "-")}${changedNotesHtml}</td>
                             <td>${badgeHtml}</td>
@@ -559,6 +562,7 @@ document.addEventListener("DOMContentLoaded", function () {
                             <tr>
                                 <th>رقم الهوية</th>
                                 <th>الاسم</th>
+                                <th>الجنس</th>
                                 <th>الحالات</th>
                                 <th>التفاصيل / الفروقات</th>
                                 <th>الحالة</th>

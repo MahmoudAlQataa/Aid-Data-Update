@@ -440,7 +440,7 @@
         return items
             .map(
                 ([label, value]) =>
-                    `<div><strong>${escapeHtml(label)}:</strong> <span>${escapeHtml(value || "-")}</span></div>`
+                    `<div><strong>${escapeHtml(label)}:</strong> <span>${escapeHtml(value === null || value === undefined || value === "" ? "-" : value)}</span></div>`
             )
             .join("");
     }
@@ -472,6 +472,8 @@
             ["الجوال 1", family.mobile_1],
             ["الجوال 2", family.mobile_2 || "-"],
             ["عدد الأفراد", family.family_size],
+            ["عدد الأبناء الذكور", family.male_children_count],
+            ["عدد الأبناء الإناث", family.female_children_count],
             ["وضع السكن", family.housing_status_name],
         ];
         if (family.head_is_injured) {
@@ -529,6 +531,7 @@
                         <tr>
                             <td class="ltr-cell">${escapeHtml(m.national_id)}</td>
                             <td>${escapeHtml(m.full_name)}</td>
+                            <td>${escapeHtml(m.gender_name || "-")}</td>
                             <td>${escapeHtml((m.statuses || []).join("، ") || "-")}</td>
                             <td>${escapeHtml(details.join(" | ") || "-")}</td>
                         </tr>
@@ -542,6 +545,7 @@
                             <tr>
                                 <th>رقم الهوية</th>
                                 <th>الاسم</th>
+                                <th>الجنس</th>
                                 <th>الحالات</th>
                                 <th>التفاصيل</th>
                             </tr>
@@ -595,7 +599,7 @@
         document.getElementById("edit-marital-status").value = family.marital_status_id || "";
         document.getElementById("edit-mobile-1").value = family.mobile_1 || "";
         document.getElementById("edit-mobile-2").value = family.mobile_2 || "";
-        document.getElementById("edit-family-size").value = family.family_size || 1;
+        document.getElementById("edit-family-size").value = family.family_size ?? "";
         document.getElementById("edit-housing-status").value = family.housing_status_id || "";
 
         document.getElementById("edit-head-is-injured").checked = !!family.head_is_injured;

@@ -111,6 +111,15 @@ def dashboard_logout_view(request):
     return redirect("dashboard_login")
 
 
+def _name_or_empty(obj):
+    """Return a lookup's Arabic name, or an empty string when the FK is not set."""
+    return obj.name_ar if obj is not None else ""
+
+
+def _code_or_empty(obj):
+    return obj.code if obj is not None else ""
+
+
 def _get_family_request_status(family):
     """Return (status_code, status_label) for a Family row."""
     try:
@@ -170,7 +179,7 @@ def _build_dashboard_context(request):
     rows = []
     for family in page_obj.object_list:
         status_code, status_label = _get_family_request_status(family)
-        hide_spouse = family.marital_status.code in ("single", "divorced")
+        hide_spouse = _code_or_empty(family.marital_status) in ("single", "divorced")
         rows.append(
             {
                 "family": family,
@@ -300,7 +309,7 @@ def _serialize_family_detail(family):
     except UpdateRequest.DoesNotExist:
         pass
     members_qs = family.members.select_related(
-        "injury_type", "special_case_type"
+        "gender", "injury_type", "special_case_type"
     ).order_by("id")
     members = []
     for member in members_qs:
@@ -320,6 +329,7 @@ def _serialize_family_detail(family):
                 "id": member.id,
                 "national_id": member.national_id,
                 "full_name": member.full_name,
+                "gender_name": _name_or_empty(member.gender),
                 "statuses": statuses,
                 "birth_date": member.birth_date.isoformat() if member.birth_date else "",
                 "is_injured": member.is_injured,
@@ -339,17 +349,19 @@ def _serialize_family_detail(family):
     return {
         "id": family.id,
         "head_national_id": family.head_national_id,
-        "head_full_name": family.head_full_name,
+        "head_full_name": family.head_full_name or "",
         "head_gender_id": family.head_gender_id,
-        "head_gender_name": family.head_gender.name_ar,
+        "head_gender_name": _name_or_empty(family.head_gender),
         "marital_status_id": family.marital_status_id,
-        "marital_status_code": family.marital_status.code,
-        "marital_status_name": family.marital_status.name_ar,
+        "marital_status_code": _code_or_empty(family.marital_status),
+        "marital_status_name": _name_or_empty(family.marital_status),
         "mobile_1": family.mobile_1,
         "mobile_2": family.mobile_2 or "",
         "family_size": family.family_size,
+        "male_children_count": family.male_children_count,
+        "female_children_count": family.female_children_count,
         "housing_status_id": family.housing_status_id,
-        "housing_status_name": family.housing_status.name_ar,
+        "housing_status_name": _name_or_empty(family.housing_status),
         "head_is_injured": family.head_is_injured,
         "head_injury_date": family.head_injury_date.isoformat() if family.head_injury_date else "",
         "head_injury_type_id": family.head_injury_type_id,
@@ -436,6 +448,7 @@ def _serialize_request_detail(update_request):
             {
                 "national_id": item["national_id"],
                 "full_name": member.full_name,
+                "gender_name": _name_or_empty(member.gender),
                 "change_type": item["change_type"],
                 "statuses": _member_statuses_list(member),
                 "details": _member_details_text(member),
@@ -470,14 +483,16 @@ def _serialize_request_detail(update_request):
         "reviewed_by": update_request.reviewed_by.username if update_request.reviewed_by else "",
         "rejection_note": update_request.rejection_note,
         "head_national_id": update_request.family.head_national_id,
-        "head_full_name": update_request.head_full_name,
-        "head_gender_name": update_request.head_gender.name_ar,
-        "marital_status_code": update_request.marital_status.code,
-        "marital_status_name": update_request.marital_status.name_ar,
+        "head_full_name": update_request.head_full_name or "",
+        "head_gender_name": _name_or_empty(update_request.head_gender),
+        "marital_status_code": _code_or_empty(update_request.marital_status),
+        "marital_status_name": _name_or_empty(update_request.marital_status),
         "mobile_1": update_request.mobile_1,
         "mobile_2": update_request.mobile_2 or "-",
         "family_size": update_request.family_size,
-        "housing_status_name": update_request.housing_status.name_ar,
+        "male_children_count": update_request.male_children_count,
+        "female_children_count": update_request.female_children_count,
+        "housing_status_name": _name_or_empty(update_request.housing_status),
         "head_is_injured": update_request.head_is_injured,
         "head_injury_date": (
             update_request.head_injury_date.isoformat()

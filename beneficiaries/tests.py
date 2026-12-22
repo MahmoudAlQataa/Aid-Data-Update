@@ -1250,20 +1250,22 @@ class DashboardFamilyModalCrudTests(TestCase):
         self.family.refresh_from_db()
         self.assertEqual(self.family.head_national_id, "900000001")
 
-    def test_tc_f29_married_or_widowed_without_spouse_fields_rejected(self):
+    def test_tc_f29_invalid_spouse_national_id_rejected_in_admin(self):
+        # Amendment 3 (TASK-20): spouse fields are optional in the admin dashboard,
+        # but a spouse national ID that is entered must still be 9 digits.
         self.client.force_login(self.staff_user)
         res = self.client.post(
             self.update_url,
             self._valid_update_payload(
                 marital_status=str(self.marital_widowed.id),
-                spouse_national_id="",
+                spouse_national_id="12345",
                 spouse_full_name="",
             ),
         )
         self.assertEqual(res.status_code, 400)
         errors_text = " ".join(res.json()["errors"])
         self.assertIn("رقم هوية الزوج/الزوجة", errors_text)
-        self.assertIn("اسم الزوج/الزوجة", errors_text)
+        self.assertNotIn("حقل اسم الزوج/الزوجة إجباري", errors_text)
 
     def test_tc_f30_update_and_delete_require_csrf_token(self):
         csrf_client = Client(enforce_csrf_checks=True)
@@ -1391,7 +1393,7 @@ class DashboardFamilyCreateTests(TestCase):
         res_non_staff = self.client.post(self.create_url, self._valid_create_payload())
         self.assertEqual(res_non_staff.status_code, 403)
 
-    def test_tc_f28_f29_create_rejects_duplicate_id_invalid_mobile_and_missing_spouse(self):
+    def test_tc_f28_f29_create_rejects_duplicate_id_invalid_mobile_and_invalid_spouse_id(self):
         self.client.force_login(self.staff_user)
 
         # Duplicate head_national_id
@@ -1402,12 +1404,12 @@ class DashboardFamilyCreateTests(TestCase):
         self.assertEqual(res_dup.status_code, 400)
         self.assertIn("مسجل بالفعل", res_dup.json()["errors"][0])
 
-        # Invalid mobile + married without spouse
+        # Invalid mobile + invalid spouse national ID (spouse itself is optional in admin)
         res_invalid = self.client.post(
             self.create_url,
             self._valid_create_payload(
                 mobile_1="0791234567",
-                spouse_national_id="",
+                spouse_national_id="12AB",
                 spouse_full_name="",
             ),
         )
@@ -2945,3 +2947,165 @@ class ReviewAmendmentsTests(TestCase):
         self.assertContains(get_res, f'value="{self.gender_female.id}" selected')
         self.assertContains(get_res, 'name="male_children_count" value="1"')
         self.assertContains(get_res, 'name="female_children_count" value="1"')
+
+
+class AdminAmendmentsTests(TestCase):
+    """TASK-20: relaxed admin create/edit, null-safe display, and new fields in modals/approval."""
+
+    def setUp(self):
+        User = get_user_model()
+        self.staff_user = User.objects.create_user(
+            username="amend_admin", password="StrongAdminPassword123!", is_staff=True
+        )
+        self.client.force_login(self.staff_user)
+        self.gender_male = Gender.objects.get(code="male")
+        self.gender_female = Gender.objects.get(code="female")
+        self.marital_married = MaritalStatus.objects.get(code="married")
+        self.housing_tent = HousingStatus.objects.get(code="tent")
+        self.create_url = reverse("dashboard_family_create")
+        self.dashboard_url = reverse("dashboard_home")
+        self.existing = Family.objects.create(
+            head_national_id="200000901",
+            head_full_name="أسرة قائمة للاختبار",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0592000901",
+            family_size=4,
+            male_children_count=1,
+            female_children_count=1,
+            housing_status=self.housing_tent,
+            spouse_national_id="200000902",
+            spouse_full_name="زوجة الاختبار",
+        )
+
+    # ---------- Failure cases ----------
+
+    def test_tc_f42_admin_create_and_update_reject_missing_or_invalid_id_and_mobile(self):
+        update_url = reverse("dashboard_family_update", args=[self.existing.id])
+        cases = [
+            ({"head_national_id": "", "mobile_1": "0592000999"}, "حقل رقم هوية رب الأسرة إجباري."),
+            ({"head_national_id": "12345", "mobile_1": "0592000999"}, "رقم هوية رب الأسرة"),
+            ({"head_national_id": "200000999", "mobile_1": ""}, "حقل رقم الجوال 1 إجباري."),
+            ({"head_national_id": "200000999", "mobile_1": "0792000999"}, "رقم الجوال 1"),
+        ]
+        for payload, message in cases:
+            for url in (self.create_url, update_url):
+                with self.subTest(url=url, payload=payload):
+                    res = self.client.post(url, payload)
+                    self.assertEqual(res.status_code, 400)
+                    self.assertIn(message, " ".join(res.json()["errors"]))
+
+        other = Family.objects.create(head_national_id="200000903", mobile_1="0592000903")
+        dup_payload = {"head_national_id": "200000901", "mobile_1": "0592000999"}
+        res_dup_create = self.client.post(self.create_url, dup_payload)
+        res_dup_update = self.client.post(
+            reverse("dashboard_family_update", args=[other.id]), dup_payload
+        )
+        for res in (res_dup_create, res_dup_update):
+            self.assertEqual(res.status_code, 400)
+            self.assertIn("مسجل بالفعل", " ".join(res.json()["errors"]))
+        self.assertFalse(Family.objects.filter(head_national_id="200000999").exists())
+        other.refresh_from_db()
+        self.assertEqual(other.head_national_id, "200000903")
+
+    # ---------- Success cases ----------
+
+    def test_tc_s33_admin_create_and_update_with_id_and_mobile_only(self):
+        res = self.client.post(
+            self.create_url, {"head_national_id": "200000904", "mobile_1": "0592000904"}
+        )
+        self.assertEqual(res.status_code, 201)
+        created = Family.objects.get(head_national_id="200000904")
+        self.assertIsNone(created.head_full_name)
+        self.assertIsNone(created.head_gender)
+        self.assertIsNone(created.marital_status)
+        self.assertIsNone(created.family_size)
+        self.assertIsNone(created.housing_status)
+        self.assertEqual(created.last_updated_by, self.staff_user)
+        self.assertEqual(res.json()["family"]["head_gender_name"], "")
+
+        update_res = self.client.post(
+            reverse("dashboard_family_update", args=[created.id]),
+            {"head_national_id": "200000905", "mobile_1": "0592000905"},
+        )
+        self.assertEqual(update_res.status_code, 200)
+        created.refresh_from_db()
+        self.assertEqual(created.head_national_id, "200000905")
+        self.assertEqual(created.mobile_1, "0592000905")
+
+        # Table and preview render the incomplete family with "-" placeholders
+        table_res = self.client.get(self.dashboard_url, {"q": "200000905"})
+        self.assertEqual(table_res.status_code, 200)
+        self.assertContains(table_res, "200000905")
+        self.assertNotContains(table_res, ">None<")
+        detail_res = self.client.get(reverse("dashboard_family_detail", args=[created.id]))
+        self.assertEqual(detail_res.status_code, 200)
+        self.assertEqual(detail_res.json()["family"]["marital_status_code"], "")
+
+        # The head of household can log in and open /review/
+        self.client.logout()
+        login_res = self.client.post(
+            reverse("login"), {"national_id": "200000905", "mobile_last4": "0905"}
+        )
+        self.assertRedirects(login_res, reverse("review"))
+        self.assertEqual(self.client.get(reverse("review")).status_code, 200)
+
+    def test_tc_s34_preview_diff_and_approve_carry_children_counts_and_member_gender(self):
+        FamilyMember.objects.create(
+            family=self.existing,
+            national_id="300000901",
+            full_name="ابن الاختبار",
+            gender=self.gender_male,
+            is_child=True,
+            birth_date=date(2016, 1, 1),
+        )
+        detail = self.client.get(
+            reverse("dashboard_family_detail", args=[self.existing.id])
+        ).json()["family"]
+        self.assertEqual(detail["male_children_count"], 1)
+        self.assertEqual(detail["female_children_count"], 1)
+        self.assertEqual(detail["members"][0]["gender_name"], "ذكر")
+
+        req = UpdateRequest.objects.create(
+            family=self.existing,
+            head_full_name=self.existing.head_full_name,
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1=self.existing.mobile_1,
+            family_size=4,
+            male_children_count=2,
+            female_children_count=0,
+            housing_status=self.housing_tent,
+            spouse_national_id="200000902",
+            spouse_full_name="زوجة الاختبار",
+        )
+        UpdateRequestMember.objects.create(
+            update_request=req,
+            national_id="300000901",
+            full_name="ابن الاختبار",
+            gender=self.gender_female,
+            is_child=True,
+            birth_date=date(2016, 1, 1),
+        )
+
+        req_detail = self.client.get(
+            reverse("dashboard_request_detail", args=[req.id])
+        ).json()["request"]
+        self.assertEqual(req_detail["male_children_count"], 2)
+        self.assertEqual(req_detail["female_children_count"], 0)
+        family_changes = req_detail["diff"]["family_changes"]
+        self.assertEqual(family_changes["male_children_count"]["old_display"], "1")
+        self.assertEqual(family_changes["female_children_count"]["new_display"], "0")
+        member_diff = req_detail["diff"]["member_diffs"][0]
+        self.assertEqual(member_diff["change_type"], "modified")
+        self.assertEqual(member_diff["gender_name"], "أنثى")
+        self.assertEqual(member_diff["changed_fields"]["gender"]["old_display"], "ذكر")
+
+        approve_res = self.client.post(reverse("dashboard_request_approve", args=[req.id]))
+        self.assertEqual(approve_res.status_code, 200)
+        self.existing.refresh_from_db()
+        self.assertEqual(self.existing.male_children_count, 2)
+        self.assertEqual(self.existing.female_children_count, 0)
+        self.assertEqual(
+            self.existing.members.get(national_id="300000901").gender, self.gender_female
+        )

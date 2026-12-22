@@ -27,10 +27,11 @@ from .validators import (
 )
 
 
-def _parse_date(raw_value, field_label, errors):
+def _parse_date(raw_value, field_label, errors, required=True):
     raw = (raw_value or "").strip()
     if not raw:
-        errors.append(f"حقل {field_label} إجباري.")
+        if required:
+            errors.append(f"حقل {field_label} إجباري.")
         return None
     try:
         parsed = date.fromisoformat(raw)
@@ -175,9 +176,14 @@ def _parse_member_card(post_data, index, errors, seen_national_ids):
 
 
 def _parse_and_validate_family_base(
-    post_data, validate_head_nid=False, exclude_family_id=None
+    post_data, validate_head_nid=False, exclude_family_id=None, strict=True
 ):
-    """Validate base family + head + spouse fields and return (cleaned_data, errors, family_size_raw)."""
+    """Validate base family + head + spouse fields and return (cleaned_data, errors, family_size_raw).
+
+    strict=True (beneficiary /review/): all approved required fields are enforced.
+    strict=False (admin dashboard): only head_national_id and mobile_1 are required;
+    any other value that is provided must still be valid.
+    """
     errors = []
 
     head_national_id = None
@@ -202,23 +208,26 @@ def _parse_and_validate_family_base(
 
     head_full_name = post_data.get("head_full_name", "").strip()
     if not head_full_name:
-        errors.append("حقل اسم رب الأسرة رباعي إجباري.")
+        if strict:
+            errors.append("حقل اسم رب الأسرة رباعي إجباري.")
+        else:
+            head_full_name = None
 
     head_gender = _parse_active_lookup(
-        Gender, post_data.get("head_gender"), "الجنس", required=True, errors=errors
+        Gender, post_data.get("head_gender"), "الجنس", required=strict, errors=errors
     )
     marital_status = _parse_active_lookup(
         MaritalStatus,
         post_data.get("marital_status"),
         "الحالة الاجتماعية",
-        required=True,
+        required=strict,
         errors=errors,
     )
     housing_status = _parse_active_lookup(
         HousingStatus,
         post_data.get("housing_status"),
         "وضع السكن",
-        required=True,
+        required=strict,
         errors=errors,
     )
 
@@ -242,7 +251,8 @@ def _parse_and_validate_family_base(
     family_size_raw = post_data.get("family_size", "").strip()
     family_size = None
     if not family_size_raw:
-        errors.append("حقل عدد الأفراد إجباري.")
+        if strict:
+            errors.append("حقل عدد الأفراد إجباري.")
     else:
         try:
             family_size = int(family_size_raw)
@@ -257,13 +267,16 @@ def _parse_and_validate_family_base(
     head_injury_notes = ""
     if head_is_injured:
         head_injury_date = _parse_date(
-            post_data.get("head_injury_date"), "تاريخ إصابة رب الأسرة", errors
+            post_data.get("head_injury_date"),
+            "تاريخ إصابة رب الأسرة",
+            errors,
+            required=strict,
         )
         head_injury_type = _parse_active_lookup(
             InjuryType,
             post_data.get("head_injury_type"),
             "نوع إصابة رب الأسرة",
-            required=True,
+            required=strict,
             errors=errors,
         )
         head_injury_notes = post_data.get("head_injury_notes", "").strip()
@@ -276,7 +289,7 @@ def _parse_and_validate_family_base(
             SpecialCaseType,
             post_data.get("head_special_case_type"),
             "نوع الحالة الخاصة لرب الأسرة",
-            required=True,
+            required=strict,
             errors=errors,
         )
         head_special_case_notes = post_data.get("head_special_case_notes", "").strip()
@@ -300,16 +313,17 @@ def _parse_and_validate_family_base(
     if not hide_spouse:
         spouse_nid_raw = post_data.get("spouse_national_id", "").strip()
         spouse_full_name = post_data.get("spouse_full_name", "").strip()
-        if marital_code in ("married", "widowed"):
-            if not spouse_nid_raw:
+        spouse_required = strict and marital_code in ("married", "widowed")
+        if not spouse_nid_raw:
+            if spouse_required:
                 errors.append("حقل رقم هوية الزوج/الزوجة إجباري.")
-            else:
-                try:
-                    validate_national_id(spouse_nid_raw)
-                except ValidationError as exc:
-                    errors.append(f"رقم هوية الزوج/الزوجة: {exc.message}")
-            if not spouse_full_name:
-                errors.append("حقل اسم الزوج/الزوجة إجباري.")
+        else:
+            try:
+                validate_national_id(spouse_nid_raw)
+            except ValidationError as exc:
+                errors.append(f"رقم هوية الزوج/الزوجة: {exc.message}")
+        if spouse_required and not spouse_full_name:
+            errors.append("حقل اسم الزوج/الزوجة إجباري.")
         spouse_national_id = spouse_nid_raw or None
 
         spouse_is_injured = bool(post_data.get("spouse_is_injured"))
@@ -323,13 +337,16 @@ def _parse_and_validate_family_base(
 
         if spouse_is_injured:
             spouse_injury_date = _parse_date(
-                post_data.get("spouse_injury_date"), "تاريخ إصابة الزوج/الزوجة", errors
+                post_data.get("spouse_injury_date"),
+                "تاريخ إصابة الزوج/الزوجة",
+                errors,
+                required=strict,
             )
             spouse_injury_type = _parse_active_lookup(
                 InjuryType,
                 post_data.get("spouse_injury_type"),
                 "نوع إصابة الزوج/الزوجة",
-                required=True,
+                required=strict,
                 errors=errors,
             )
             spouse_injury_notes = post_data.get("spouse_injury_notes", "").strip()
@@ -338,13 +355,14 @@ def _parse_and_validate_family_base(
                 post_data.get("spouse_martyrdom_date"),
                 "تاريخ استشهاد الزوج/الزوجة",
                 errors,
+                required=strict,
             )
         if spouse_is_special_case:
             spouse_special_case_type = _parse_active_lookup(
                 SpecialCaseType,
                 post_data.get("spouse_special_case_type"),
                 "نوع الحالة الخاصة للزوج/الزوجة",
-                required=True,
+                required=strict,
                 errors=errors,
             )
             spouse_special_case_notes = post_data.get(
@@ -387,7 +405,10 @@ def parse_and_validate_admin_family(post_data, family=None):
     """Validate admin create/edit payload for Family and return (cleaned_data, errors)."""
     exclude_id = family.id if family is not None else None
     cleaned_data, errors, _ = _parse_and_validate_family_base(
-        post_data, validate_head_nid=True, exclude_family_id=exclude_id
+        post_data,
+        validate_head_nid=True,
+        exclude_family_id=exclude_id,
+        strict=False,
     )
     return cleaned_data, errors
 
@@ -554,6 +575,8 @@ FAMILY_DIFF_FIELDS = [
     ("mobile_1", "رقم الجوال 1", "text"),
     ("mobile_2", "رقم الجوال 2", "text"),
     ("family_size", "عدد الأفراد", "int"),
+    ("male_children_count", "عدد الأبناء الذكور", "int"),
+    ("female_children_count", "عدد الأبناء الإناث", "int"),
     ("housing_status", "وضع السكن", "fk"),
     ("head_is_injured", "رب الأسرة جريح", "bool"),
     ("head_injury_date", "تاريخ إصابة رب الأسرة", "date"),
@@ -577,6 +600,7 @@ FAMILY_DIFF_FIELDS = [
 
 MEMBER_DIFF_FIELDS = [
     ("full_name", "اسم الفرد", "text"),
+    ("gender", "الجنس", "fk"),
     ("is_orphan", "يتيم", "bool"),
     ("is_child", "طفل", "bool"),
     ("birth_date", "تاريخ الميلاد", "date"),
@@ -633,10 +657,14 @@ def build_request_diff(family, update_request):
 
     orig_members = {
         m.national_id: m
-        for m in family.members.select_related("injury_type", "special_case_type").all()
+        for m in family.members.select_related(
+            "gender", "injury_type", "special_case_type"
+        ).all()
     }
     req_members = list(
-        update_request.members.select_related("injury_type", "special_case_type").order_by("id")
+        update_request.members.select_related(
+            "gender", "injury_type", "special_case_type"
+        ).order_by("id")
     )
 
     member_diffs = []

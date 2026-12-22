@@ -27,15 +27,15 @@
             {% for row in rows %}
             <tr>
                 <td class="ltr-cell">{{ row.family.head_national_id }}</td>
-                <td>{{ row.family.head_full_name }}</td>
+                <td>{{ row.family.head_full_name|default:"-" }}</td>
                 <td class="ltr-cell">{{ row.family.mobile_1 }}</td>
                 <td class="ltr-cell">{{ row.family.mobile_2|default:"-" }}</td>
-                <td>{{ row.family.head_gender.name_ar }}</td>
-                <td>{{ row.family.marital_status.name_ar }}</td>
-                <td>{{ row.family.family_size }}</td>
+                <td>{{ row.family.head_gender.name_ar|default:"-" }}</td>
+                <td>{{ row.family.marital_status.name_ar|default:"-" }}</td>
+                <td>{{ row.family.family_size|default_if_none:"-" }}</td>
                 <td class="ltr-cell">{{ row.spouse_national_id_display }}</td>
                 <td>{{ row.spouse_full_name_display }}</td>
-                <td>{{ row.family.housing_status.name_ar }}</td>
+                <td>{{ row.family.housing_status.name_ar|default:"-" }}</td>
                 <td>
                     <span class="status-badge status-{{ row.status_code }}">
                         {{ row.status_label }}

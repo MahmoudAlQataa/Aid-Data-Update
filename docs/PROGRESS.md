@@ -185,6 +185,13 @@
 - **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 100 tests — OK).
 - **Commit:** `feat(review): add children counts and member gender with strict validation (TASK-19)`
 
+### [TASK-20] — [تعديل] تحديث لوحة الأدمن (نافذتا المعاينة والمراجعة، وتخفيف إلزام الإضافة والتعديل)
+
+- **التاريخ:** 2026-12-22
+- **ما تم إنجازه:** إضافة معامل `strict` إلى `_parse_and_validate_family_base` و`required` إلى `_parse_date` في `beneficiaries/services.py`، وتمرير `strict=False` من `parse_and_validate_admin_family` بحيث يقتصر الإلزام في الأدمن على `رقم هوية رب الأسرة` (9 أرقام وفريد) و`رقم الجوال 1` (`05xxxxxxxx`)، مع بقاء التحقق من صحة أي قيمة مُدخلة (الجوال 2، عدد الأفراد، هوية الزوج، القوائم الفعالة، ومنع الجمع مع شهيد)، وبقاء واجهة المستفيد صارمة (`strict=True`). وإضافة `male_children_count` و`female_children_count` إلى `FAMILY_DIFF_FIELDS` و`gender` إلى `MEMBER_DIFF_FIELDS` لتظهر في الفروقات وتُرحَّل تلقائياً عبر `approve_update_request`. وفي `beneficiaries/dashboard_views.py`: دالتا `_name_or_empty` و`_code_or_empty` لمعالجة القيم الفارغة، وإضافة حقلي الأبناء وجنس الفرد إلى `_serialize_family_detail` و`_serialize_request_detail`. وتحديث `_table_section.html` لعرض `-` للقيم الفارغة، و`_family_modal.html` لإزالة الإلزام عن الحقول الاختيارية وإضافة خيار `-- غير محدد --`، و`index.html` و`requests.html` لعرض الأبناء وعمود `الجنس` للأفراد ومعالجة القيم الفارغة (مع إظهار `0` بدل `-`). وتحديث اختباري `TC-F29` للأدمن ونص `TC-F29` في `docs/TEST_CASES.md` بما يتوافق مع التعديل 3، وإضافة 3 اختبارات (`AdminAmendmentsTests`) تغطي `TC-F42` و`TC-S33` و`TC-S34`.
+- **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 103 tests — OK).
+- **Commit:** `feat(dashboard): relax admin family validation and show new fields in modals (TASK-20)`
+
 ---
 
 ## نقاط التوقف والمزامنة (Checkpoints & Sync)
