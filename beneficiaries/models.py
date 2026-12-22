@@ -61,18 +61,20 @@ class InjuryType(BaseLookup):
 class BaseFamilyData(models.Model):
     """Shared fields between approved Family records and staging UpdateRequest records."""
 
-    head_full_name = models.CharField(max_length=150)
+    head_full_name = models.CharField(max_length=150, null=True, blank=True)
     head_gender = models.ForeignKey(
-        Gender, on_delete=models.PROTECT, related_name="+"
+        Gender, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
     )
     marital_status = models.ForeignKey(
-        MaritalStatus, on_delete=models.PROTECT, related_name="+"
+        MaritalStatus, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
     )
     mobile_1 = models.CharField(max_length=10)
     mobile_2 = models.CharField(max_length=10, blank=True, null=True)
-    family_size = models.PositiveSmallIntegerField()
+    family_size = models.PositiveSmallIntegerField(null=True, blank=True)
+    male_children_count = models.PositiveSmallIntegerField(null=True, blank=True)
+    female_children_count = models.PositiveSmallIntegerField(null=True, blank=True)
     housing_status = models.ForeignKey(
-        HousingStatus, on_delete=models.PROTECT, related_name="+"
+        HousingStatus, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
     )
 
     head_is_injured = models.BooleanField(default=False)
@@ -144,7 +146,7 @@ class Family(BaseFamilyData):
         verbose_name_plural = "الأسر"
 
     def __str__(self):
-        return f"{self.head_full_name} ({self.head_national_id})"
+        return f"{self.head_full_name or '-'} ({self.head_national_id})"
 
 
 class UpdateRequest(BaseFamilyData):
@@ -186,6 +188,13 @@ class BaseMemberData(models.Model):
 
     national_id = models.CharField(max_length=9)
     full_name = models.CharField(max_length=150)
+    gender = models.ForeignKey(
+        Gender,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
     is_orphan = models.BooleanField(default=False)
     is_child = models.BooleanField(default=False)
     birth_date = models.DateField(null=True, blank=True)

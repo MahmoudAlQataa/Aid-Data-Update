@@ -2683,3 +2683,73 @@ class DashboardSettingsAccountsTests(TestCase):
         self.assertIsNone(family.last_updated_by)
         self.assertIsNone(req.reviewed_by)
         self.assertEqual(req.status, UpdateRequest.Status.APPROVED)
+
+
+class SchemaAmendmentModelTests(TestCase):
+    """Tests for TASK-18 model amendments and updated seed_demo_data."""
+
+    def test_minimal_family_creation_allows_null_optional_fields(self):
+        family = Family.objects.create(
+            head_national_id="880000001",
+            mobile_1="0598000001",
+        )
+        self.assertIsNone(family.head_full_name)
+        self.assertIsNone(family.head_gender)
+        self.assertIsNone(family.marital_status)
+        self.assertIsNone(family.family_size)
+        self.assertIsNone(family.male_children_count)
+        self.assertIsNone(family.female_children_count)
+        self.assertIsNone(family.housing_status)
+        self.assertEqual(str(family), "- (880000001)")
+
+    def test_children_counts_and_member_gender_saved_and_protected(self):
+        male = Gender.objects.get(code="male")
+        female = Gender.objects.get(code="female")
+        family = Family.objects.create(
+            head_national_id="880000002",
+            mobile_1="0598000002",
+            family_size=4,
+            male_children_count=1,
+            female_children_count=1,
+        )
+        member = FamilyMember.objects.create(
+            family=family,
+            national_id="880000003",
+            full_name="طفل تجريبي",
+            gender=female,
+            is_child=True,
+        )
+        req = UpdateRequest.objects.create(
+            family=family,
+            mobile_1="0598000002",
+            family_size=4,
+            male_children_count=1,
+            female_children_count=1,
+        )
+        req_member = UpdateRequestMember.objects.create(
+            update_request=req,
+            national_id="880000004",
+            full_name="طفل آخر",
+            gender=male,
+            is_child=True,
+        )
+        self.assertEqual(family.male_children_count, 1)
+        self.assertEqual(family.female_children_count, 1)
+        self.assertEqual(member.gender, female)
+        self.assertEqual(req_member.gender, male)
+        with self.assertRaises(ProtectedError):
+            female.delete()
+
+    def test_seed_demo_data_populates_new_fields_idempotently(self):
+        out = StringIO()
+        call_command("seed_demo_data", stdout=out)
+        call_command("seed_demo_data", stdout=out)
+        self.assertEqual(Family.objects.count(), 5)
+        f1 = Family.objects.get(head_national_id="100000001")
+        self.assertEqual(f1.male_children_count, 2)
+        self.assertEqual(f1.female_children_count, 1)
+        m1 = f1.members.get(national_id="300000001")
+        self.assertEqual(m1.gender.code, "male")
+        m2 = f1.members.get(national_id="300000002")
+        self.assertEqual(m2.gender.code, "female")
+

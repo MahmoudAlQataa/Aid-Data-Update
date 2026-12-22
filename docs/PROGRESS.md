@@ -171,6 +171,13 @@
 - **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 92 tests — OK).
 - **Commit:** `feat(dashboard): add primary-admin reviewer account management and tests (TASK-17)`
 
+### [TASK-18] — [تعديل] تحديث النماذج والترحيلات (الأبناء، جنس الفرد، ومرونة البيانات الأصلية)
+
+- **التاريخ:** 2026-12-22
+- **ما تم إنجازه:** إضافة `male_children_count` و`female_children_count` (`PositiveSmallIntegerField(null=True, blank=True)`) إلى `BaseFamilyData` (`Family`, `UpdateRequest`)، وإضافة `gender` (FK إلى `Gender` بـ `PROTECT` و`null=True, blank=True`) إلى `BaseMemberData` (`FamilyMember`, `UpdateRequestMember`)، وجعل `head_full_name` و`head_gender` و`marital_status` و`family_size` و`housing_status` قابلة للـ `null/blank` (مع بقاء `head_national_id` و`mobile_1` إلزاميين)، وتحديث `Family.__str__` لعرض `-` عند غياب الاسم. وإنشاء وتطبيق الترحيل `beneficiaries/migrations/0006_family_female_children_count_and_more.py`، وتحديث `seed_demo_data` بقيم الأبناء وجنس الأفراد، وإعادة بناء `db.sqlite3` التجريبية. وإضافة 3 اختبارات (`SchemaAmendmentModelTests`) في `beneficiaries/tests.py` للإضافة الدنيا بالهوية والجوال فقط، وحفظ الحقول الجديدة وحماية `Gender` بـ `PROTECT`، وتكرار `seed_demo_data` (idempotent). *(بدأ التنفيذ وكيل سابق وتوقف قبل التوثيق والـ commit، وتم التحقق منه واستكماله في هذه الجلسة.)*
+- **التحقق:** `makemigrations --check` (No changes detected)، و`migrate` (0006 مطبق)، و`seed_demo_data` (ناجح ومتكرر)، و`manage.py check` (0 issues)، و`manage.py test` (Ran 95 tests — OK).
+- **Commit:** `feat(models): add children counts, member gender, and relax Family fields (TASK-18)`
+
 ---
 
 ## نقاط التوقف والمزامنة (Checkpoints & Sync)
