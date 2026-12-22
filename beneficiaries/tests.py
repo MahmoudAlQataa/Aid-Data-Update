@@ -526,6 +526,8 @@ class ReviewSubmitTests(TestCase):
             "mobile_1": "0591000001",
             "mobile_2": "",
             "family_size": "4",
+            "male_children_count": "1",
+            "female_children_count": "1",
             "housing_status": str(self.housing_tent.id),
             "spouse_national_id": "200000001",
             "spouse_full_name": "فاطمة علي محمود",
@@ -581,14 +583,17 @@ class ReviewSubmitTests(TestCase):
             member_count="3",
             member_0_full_name="",
             member_0_national_id="123",
+            member_0_gender=str(self.gender_male.id),
             member_1_full_name="عضو ثاني",
             member_1_national_id="300000010",
+            member_1_gender=str(self.gender_male.id),
             member_1_is_martyr="on",
             member_1_is_child="on",
             member_1_birth_date="2005-01-01",
             member_1_martyrdom_date="2024-01-01",
             member_2_full_name="عضو مكرر",
             member_2_national_id="300000010",
+            member_2_gender=str(self.gender_male.id),
             member_2_is_orphan="on",
             member_2_birth_date=(date.today() + timedelta(days=1)).isoformat(),
         )
@@ -635,6 +640,7 @@ class ReviewSubmitTests(TestCase):
             member_count="1",
             member_0_full_name="علي أحمد",
             member_0_national_id="300000099",
+            member_0_gender=str(self.gender_male.id),
             member_0_is_injured="on",
             member_0_injury_date="2024-01-10",
             member_0_injury_type="",
@@ -659,6 +665,7 @@ class ReviewSubmitTests(TestCase):
             member_count="1",
             member_0_full_name="علي أحمد",
             member_0_national_id="300000099",
+            member_0_gender=str(self.gender_male.id),
             member_0_is_injured="on",
             member_0_injury_date="2024-03-20",
             member_0_injury_type=str(injury_amputation.id),
@@ -711,6 +718,7 @@ class ReviewSubmitTests(TestCase):
             member_count="1",
             member_0_full_name="مريم أحمد محمد",
             member_0_national_id="300000002",
+            member_0_gender=str(self.gender_male.id),
             member_0_is_orphan="on",
             member_0_is_child="on",
             member_0_birth_date="2018-08-22",
@@ -731,11 +739,13 @@ class ReviewSubmitTests(TestCase):
             member_count="2",
             member_0_full_name="مريم أحمد محمد",
             member_0_national_id="300000002",
+            member_0_gender=str(self.gender_male.id),
             member_0_is_orphan="on",
             member_0_is_child="on",
             member_0_birth_date="2018-08-22",
             member_1_full_name="كريم أحمد محمد",
             member_1_national_id="300000003",
+            member_1_gender=str(self.gender_male.id),
             member_1_is_special_case="on",
             member_1_special_case_type=str(self.special_disability.id),
             member_1_special_case_notes="ملاحظة تجريبية",
@@ -1871,6 +1881,8 @@ class RequestProcessingServicesAndReviewRejectionTests(TestCase):
                 "mobile_1": "0595200001",
                 "mobile_2": "",
                 "family_size": "4",
+                "male_children_count": "1",
+                "female_children_count": "1",
                 "housing_status": str(self.housing_rented.id),
                 "spouse_national_id": "962000001",
                 "spouse_full_name": "منى علي",
@@ -2753,3 +2765,183 @@ class SchemaAmendmentModelTests(TestCase):
         m2 = f1.members.get(national_id="300000002")
         self.assertEqual(m2.gender.code, "female")
 
+
+
+class ReviewAmendmentsTests(TestCase):
+    """TASK-19: children counts and member gender on /review/ (failure cases first)."""
+
+    def setUp(self):
+        self.gender_male = Gender.objects.get(code="male")
+        self.gender_female = Gender.objects.get(code="female")
+        self.marital_married = MaritalStatus.objects.get(code="married")
+        self.housing_tent = HousingStatus.objects.get(code="tent")
+        self.family = Family.objects.create(
+            head_national_id="190000001",
+            head_full_name="سامي خالد يوسف نصر",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0591900001",
+            family_size=4,
+            housing_status=self.housing_tent,
+            spouse_national_id="290000001",
+            spouse_full_name="رنا سامي",
+        )
+        self.review_url = reverse("review")
+        self._login(self.family)
+
+    def _login(self, family):
+        session = self.client.session
+        session[SESSION_FAMILY_KEY] = family.id
+        session.save()
+
+    def _payload(self, **overrides):
+        data = {
+            "head_full_name": "سامي خالد يوسف نصر",
+            "head_gender": str(self.gender_male.id),
+            "marital_status": str(self.marital_married.id),
+            "mobile_1": "0591900001",
+            "mobile_2": "",
+            "family_size": "4",
+            "male_children_count": "1",
+            "female_children_count": "1",
+            "housing_status": str(self.housing_tent.id),
+            "spouse_national_id": "290000001",
+            "spouse_full_name": "رنا سامي",
+            "member_count": "0",
+        }
+        data.update(overrides)
+        return data
+
+    def _member(self, **overrides):
+        data = {
+            "member_count": "1",
+            "member_0_full_name": "ليان سامي خالد",
+            "member_0_national_id": "390000001",
+            "member_0_gender": str(self.gender_female.id),
+            "member_0_is_child": "on",
+            "member_0_birth_date": "2017-04-12",
+        }
+        data.update(overrides)
+        return data
+
+    # ---------- Failure cases ----------
+
+    def test_tc_f40_children_counts_missing_negative_or_exceeding_family_size(self):
+        cases = [
+            ({"male_children_count": ""}, "حقل عدد الأبناء الذكور إجباري."),
+            ({"female_children_count": ""}, "حقل عدد الأبناء الإناث إجباري."),
+            ({"male_children_count": "-1"}, "عدد الأبناء الذكور يجب أن يكون صفراً أو أكثر."),
+            ({"female_children_count": "abc"}, "عدد الأبناء الإناث يجب أن يكون رقماً صحيحاً."),
+            (
+                {"male_children_count": "3", "female_children_count": "2"},
+                "مجموع عدد الأبناء الذكور والإناث يجب ألا يتجاوز عدد الأفراد.",
+            ),
+        ]
+        for overrides, message in cases:
+            with self.subTest(overrides=overrides):
+                response = self.client.post(self.review_url, self._payload(**overrides))
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, message)
+                self.assertFalse(UpdateRequest.objects.filter(family=self.family).exists())
+
+    def test_tc_f41_member_gender_missing_or_inactive(self):
+        inactive_gender = Gender.objects.create(
+            code="inactive_g", name_ar="جنس معطل", is_active=False
+        )
+        cases = [
+            ("", "الفرد #1 - الجنس إجباري."),
+            ("abc", "قيمة الفرد #1 - الجنس غير صالحة."),
+            (
+                str(inactive_gender.id),
+                "القيمة المختارة في الفرد #1 - الجنس غير موجودة أو غير مفعّلة.",
+            ),
+        ]
+        for gender_value, message in cases:
+            with self.subTest(gender=gender_value):
+                payload = self._payload(**self._member(member_0_gender=gender_value))
+                response = self.client.post(self.review_url, payload)
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, message)
+                self.assertFalse(UpdateRequest.objects.filter(family=self.family).exists())
+
+    def test_tc_f43_incomplete_admin_family_must_complete_required_fields(self):
+        sparse_family = Family.objects.create(
+            head_national_id="190000002", mobile_1="0591900002"
+        )
+        self.client.logout()
+        login_res = self.client.post(
+            reverse("login"),
+            {"national_id": "190000002", "mobile_last4": "0002"},
+        )
+        self.assertRedirects(login_res, self.review_url)
+
+        get_res = self.client.get(self.review_url)
+        self.assertEqual(get_res.status_code, 200)
+        self.assertNotContains(get_res, 'value="None"')
+        self.assertContains(get_res, "-- اختر الجنس --")
+        self.assertContains(get_res, "-- اختر الحالة الاجتماعية --")
+        self.assertContains(get_res, "-- اختر وضع السكن --")
+
+        post_res = self.client.post(
+            self.review_url, {"mobile_1": "0591900002", "member_count": "0"}
+        )
+        self.assertEqual(post_res.status_code, 200)
+        for message in [
+            "حقل اسم رب الأسرة رباعي إجباري.",
+            "حقل الجنس إجباري.",
+            "حقل الحالة الاجتماعية إجباري.",
+            "حقل وضع السكن إجباري.",
+            "حقل عدد الأفراد إجباري.",
+            "حقل عدد الأبناء الذكور إجباري.",
+            "حقل عدد الأبناء الإناث إجباري.",
+        ]:
+            self.assertContains(post_res, message)
+        self.assertFalse(UpdateRequest.objects.filter(family=sparse_family).exists())
+
+    # ---------- Success cases ----------
+
+    def test_tc_s31_zero_children_counts_save_successfully(self):
+        for male, female in [("0", "0"), ("0", "3"), ("4", "0")]:
+            with self.subTest(male=male, female=female):
+                response = self.client.post(
+                    self.review_url,
+                    self._payload(male_children_count=male, female_children_count=female),
+                )
+                self.assertRedirects(response, self.review_url)
+                req = UpdateRequest.objects.get(family=self.family)
+                self.assertEqual(req.male_children_count, int(male))
+                self.assertEqual(req.female_children_count, int(female))
+                self.assertEqual(req.status, UpdateRequest.Status.PENDING)
+        self.family.refresh_from_db()
+        self.assertIsNone(self.family.male_children_count)
+        self.assertIsNone(self.family.female_children_count)
+
+    def test_tc_s32_member_gender_saved_and_prefilled_on_review(self):
+        payload = self._payload(
+            **self._member(
+                member_count="2",
+                member_1_full_name="عمر سامي خالد",
+                member_1_national_id="390000002",
+                member_1_gender=str(self.gender_male.id),
+                member_1_is_injured="on",
+                member_1_is_special_case="on",
+                member_1_injury_date="2024-02-01",
+                member_1_injury_type=str(InjuryType.objects.get(code="burns").id),
+                member_1_special_case_type=str(
+                    SpecialCaseType.objects.get(code="disability").id
+                ),
+            )
+        )
+        response = self.client.post(self.review_url, payload)
+        self.assertRedirects(response, self.review_url)
+
+        req = UpdateRequest.objects.get(family=self.family)
+        self.assertEqual(req.members.get(national_id="390000001").gender, self.gender_female)
+        self.assertEqual(req.members.get(national_id="390000002").gender, self.gender_male)
+        self.assertEqual(self.family.members.count(), 0)
+
+        get_res = self.client.get(self.review_url)
+        self.assertContains(get_res, 'name="member_0_gender"')
+        self.assertContains(get_res, f'value="{self.gender_female.id}" selected')
+        self.assertContains(get_res, 'name="male_children_count" value="1"')
+        self.assertContains(get_res, 'name="female_children_count" value="1"')

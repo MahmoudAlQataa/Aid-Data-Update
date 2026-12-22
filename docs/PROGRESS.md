@@ -178,6 +178,13 @@
 - **التحقق:** `makemigrations --check` (No changes detected)، و`migrate` (0006 مطبق)، و`seed_demo_data` (ناجح ومتكرر)، و`manage.py check` (0 issues)، و`manage.py test` (Ran 95 tests — OK).
 - **Commit:** `feat(models): add children counts, member gender, and relax Family fields (TASK-18)`
 
+### [TASK-19] — [تعديل] تحديث واجهة المستفيد (`/review/`) والتحقق الخلفي (`services.py`)
+
+- **التاريخ:** 2026-12-22
+- **ما تم إنجازه:** إضافة `_parse_children_count` وتحقق `عدد الأبناء الذكور` و`عدد الأبناء الإناث` (إجباريان، أرقام صحيحة `>= 0`، ومجموعهما `<= عدد الأفراد`) داخل `parse_and_validate_review_submission` فقط في `beneficiaries/services.py` (دون المساس بمسار الأدمن المشترك `_parse_and_validate_family_base`)، وإضافة `الجنس` كحقل إجباري لكل فرد في `_parse_member_card` (من قيم `Gender` الفعالة). وتحديث `review.html` بإضافة حقلي الأبناء بجانب `عدد الأفراد`، وحقل `الجنس` في بطاقة الفرد الموجودة وفي قالب الإضافة الديناميكية، وإضافة خيار فارغ (`-- اختر ... --`) لقوائم `الجنس` و`الحالة الاجتماعية` و`وضع السكن` لرب الأسرة، واستخدام `default_if_none` لعدم ظهور `None` عند دخول أسرة مضافة ببيانات ناقصة. وتحديث بيانات الاختبارات القديمة بالحقول الإجبارية الجديدة، وإضافة 5 اختبارات (`ReviewAmendmentsTests`) تغطي `TC-F40` و`TC-F41` و`TC-F43` و`TC-S31` و`TC-S32` (الجزء الخاص بـ `/review/`؛ ظهور الجنس في نافذتي الأدمن ضمن TASK-20).
+- **التحقق:** `manage.py check` (0 issues)، و `manage.py test` (Ran 100 tests — OK).
+- **Commit:** `feat(review): add children counts and member gender with strict validation (TASK-19)`
+
 ---
 
 ## نقاط التوقف والمزامنة (Checkpoints & Sync)

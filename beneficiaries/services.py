@@ -78,6 +78,13 @@ def _parse_member_card(post_data, index, errors, seen_national_ids):
 
     if not full_name:
         errors.append(f"{label}: اسم الفرد إجباري.")
+    gender = _parse_active_lookup(
+        Gender,
+        post_data.get(f"{prefix}gender"),
+        f"{label} - الجنس",
+        required=True,
+        errors=errors,
+    )
     try:
         validate_national_id(national_id)
         if national_id in seen_national_ids:
@@ -144,6 +151,7 @@ def _parse_member_card(post_data, index, errors, seen_national_ids):
     cleaned_member = {
         "national_id": national_id,
         "full_name": full_name,
+        "gender": gender,
         "is_orphan": is_orphan,
         "is_child": is_child,
         "birth_date": birth_date,
@@ -159,6 +167,7 @@ def _parse_member_card(post_data, index, errors, seen_national_ids):
     }
     member_ns = SimpleNamespace(
         **cleaned_member,
+        gender_id=gender.id if gender else None,
         injury_type_id=injury_type.id if injury_type else None,
         special_case_type_id=special_case_type.id if special_case_type else None,
     )
@@ -398,11 +407,50 @@ def save_admin_family(cleaned_data, family=None, updated_by=None):
     return family
 
 
+def _parse_children_count(raw_value, field_label, errors):
+    raw = (raw_value or "").strip()
+    if not raw:
+        errors.append(f"حقل {field_label} إجباري.")
+        return None
+    try:
+        value = int(raw)
+    except ValueError:
+        errors.append(f"{field_label} يجب أن يكون رقماً صحيحاً.")
+        return None
+    if value < 0:
+        errors.append(f"{field_label} يجب أن يكون صفراً أو أكثر.")
+        return None
+    return value
+
+
 def parse_and_validate_review_submission(post_data, family):
     """Validate full review form submission and return (cleaned_data, errors, form_state)."""
     cleaned_data, errors, family_size_raw = _parse_and_validate_family_base(
         post_data, validate_head_nid=False
     )
+
+    # Children counts (beneficiary-only strict validation)
+    male_children_raw = post_data.get("male_children_count", "").strip()
+    female_children_raw = post_data.get("female_children_count", "").strip()
+    male_children_count = _parse_children_count(
+        male_children_raw, "عدد الأبناء الذكور", errors
+    )
+    female_children_count = _parse_children_count(
+        female_children_raw, "عدد الأبناء الإناث", errors
+    )
+    family_size_value = cleaned_data["family_size"]
+    if (
+        male_children_count is not None
+        and female_children_count is not None
+        and family_size_value is not None
+        and family_size_value >= 1
+        and male_children_count + female_children_count > family_size_value
+    ):
+        errors.append(
+            "مجموع عدد الأبناء الذكور والإناث يجب ألا يتجاوز عدد الأفراد."
+        )
+    cleaned_data["male_children_count"] = male_children_count
+    cleaned_data["female_children_count"] = female_children_count
 
     # Members parsing
     member_count_raw = post_data.get("member_count", "0").strip()
@@ -441,6 +489,14 @@ def parse_and_validate_review_submission(post_data, family):
         mobile_1=cleaned_data["mobile_1"],
         mobile_2=cleaned_data["mobile_2"],
         family_size=family_size if family_size is not None else family_size_raw,
+        male_children_count=(
+            male_children_count if male_children_count is not None else male_children_raw
+        ),
+        female_children_count=(
+            female_children_count
+            if female_children_count is not None
+            else female_children_raw
+        ),
         housing_status_id=housing_status.id if housing_status else None,
         head_is_injured=cleaned_data["head_is_injured"],
         head_injury_date=cleaned_data["head_injury_date"],

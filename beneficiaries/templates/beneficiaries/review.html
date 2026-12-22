@@ -169,11 +169,12 @@
                 </div>
                 <div>
                     <label for="head_full_name">اسم رب الأسرة رباعي *</label>
-                    <input type="text" id="head_full_name" name="head_full_name" value="{{ source.head_full_name }}" required {% if is_readonly %}disabled{% endif %}>
+                    <input type="text" id="head_full_name" name="head_full_name" value="{{ source.head_full_name|default_if_none:'' }}" required {% if is_readonly %}disabled{% endif %}>
                 </div>
                 <div>
                     <label for="head_gender">الجنس *</label>
                     <select id="head_gender" name="head_gender" required {% if is_readonly %}disabled{% endif %}>
+                        <option value="">-- اختر الجنس --</option>
                         {% for g in genders %}
                         <option value="{{ g.id }}" data-code="{{ g.code }}" {% if source.head_gender_id == g.id %}selected{% endif %}>{{ g.name_ar }}</option>
                         {% endfor %}
@@ -182,6 +183,7 @@
                 <div>
                     <label for="marital_status">الحالة الاجتماعية *</label>
                     <select id="marital_status" name="marital_status" required {% if is_readonly %}disabled{% endif %}>
+                        <option value="">-- اختر الحالة الاجتماعية --</option>
                         {% for m in marital_statuses %}
                         <option value="{{ m.id }}" data-code="{{ m.code }}" {% if source.marital_status_id == m.id %}selected{% endif %}>{{ m.name_ar }}</option>
                         {% endfor %}
@@ -197,11 +199,20 @@
                 </div>
                 <div>
                     <label for="family_size">عدد الأفراد *</label>
-                    <input type="number" id="family_size" name="family_size" value="{{ source.family_size }}" min="1" required {% if is_readonly %}disabled{% endif %}>
+                    <input type="number" id="family_size" name="family_size" value="{{ source.family_size|default_if_none:'' }}" min="1" required {% if is_readonly %}disabled{% endif %}>
+                </div>
+                <div>
+                    <label for="male_children_count">عدد الأبناء الذكور *</label>
+                    <input type="number" id="male_children_count" name="male_children_count" value="{{ source.male_children_count|default_if_none:'' }}" min="0" required {% if is_readonly %}disabled{% endif %}>
+                </div>
+                <div>
+                    <label for="female_children_count">عدد الأبناء الإناث *</label>
+                    <input type="number" id="female_children_count" name="female_children_count" value="{{ source.female_children_count|default_if_none:'' }}" min="0" required {% if is_readonly %}disabled{% endif %}>
                 </div>
                 <div>
                     <label for="housing_status">وضع السكن *</label>
                     <select id="housing_status" name="housing_status" required {% if is_readonly %}disabled{% endif %}>
+                        <option value="">-- اختر وضع السكن --</option>
                         {% for h in housing_statuses %}
                         <option value="{{ h.id }}" data-code="{{ h.code }}" {% if source.housing_status_id == h.id %}selected{% endif %}>{{ h.name_ar }}</option>
                         {% endfor %}
@@ -363,6 +374,15 @@
                             <label>رقم الهوية (9 أرقام) *</label>
                             <input type="text" data-name="national_id" name="member_{{ forloop.counter0 }}_national_id" value="{{ member.national_id }}" maxlength="9" required {% if is_readonly %}disabled{% endif %}>
                         </div>
+                        <div>
+                            <label>الجنس *</label>
+                            <select data-name="gender" name="member_{{ forloop.counter0 }}_gender" required {% if is_readonly %}disabled{% endif %}>
+                                <option value="">-- اختر الجنس --</option>
+                                {% for g in genders %}
+                                <option value="{{ g.id }}" {% if member.gender_id == g.id %}selected{% endif %}>{{ g.name_ar }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
                     </div>
 
                     <div class="checkbox-row">
@@ -461,6 +481,15 @@
             <div>
                 <label>رقم الهوية (9 أرقام) *</label>
                 <input type="text" data-name="national_id" maxlength="9" required>
+            </div>
+            <div>
+                <label>الجنس *</label>
+                <select data-name="gender" required>
+                    <option value="">-- اختر الجنس --</option>
+                    {% for g in genders %}
+                    <option value="{{ g.id }}">{{ g.name_ar }}</option>
+                    {% endfor %}
+                </select>
             </div>
         </div>
         <div class="checkbox-row">
