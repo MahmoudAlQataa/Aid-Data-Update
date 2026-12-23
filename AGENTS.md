@@ -30,12 +30,21 @@
 
 - **Backend:** Python + Django (`6.1.4`)
 - **Frontend:** Django Templates (HTML/CSS/JS) بواجهة عربية كاملة (`dir="rtl"`, `lang="ar"`).
-- **Database:** SQLite (`db.sqlite3`)
+- **Database:** SQLite (`db.sqlite3`) للتطوير المحلي والاختبارات، وNeon Postgres عند ضبط `DATABASE_URL` (عبر `psycopg` و`dj-database-url`).
+- **Static Files:** `whitenoise` (`collectstatic` إلى `staticfiles/`).
+- **Hosting:** Vercel (Python 3.13 من `.python-version`). Django يُكتشف تلقائياً دون `vercel.json`، و`.vercelignore` قائمة سماح بما يُرفع (أي ملف جديد يحتاجه التطبيق خارج `beneficiaries/` و`config/` يجب إضافته إليها).
+- **المكتبات:** مثبّتة بإصداراتها في `requirements.txt`؛ وأي مكتبة جديدة تُضاف إليه بعد موافقة المستخدم.
 - **تشغيل الأوامر (Windows PowerShell):**
   - تفعيل البيئة: `.\venv\Scripts\Activate.ps1` (أو استخدام `.\venv\Scripts\python.exe` مباشرة).
+  - تثبيت المتطلبات: `.\venv\Scripts\python.exe -m pip install -r requirements.txt`
   - فحص المشروع: `.\venv\Scripts\python.exe manage.py check`
   - تطبيق الترحيلات: `.\venv\Scripts\python.exe manage.py migrate`
   - تشغيل الاختبارات: `.\venv\Scripts\python.exe manage.py test`
+- **تنبيهات البيئة:**
+  - `.env` المحلي يجب أن يحتوي `DJANGO_DEBUG=True`؛ والافتراضي `False` يجعل `DJANGO_SECRET_KEY` إلزامياً.
+  - إذا كان `DATABASE_URL` مفعّلاً في `.env` فإن `manage.py` **والاختبارات** تتصل بـ Neon؛ يُعلَّق السطر قبل تشغيل الاختبارات (في PowerShell، `$env:DATABASE_URL=""` يحذف المتغير فيعود `.env` ولا يفيد).
+  - ملفات الترحيل المولّدة بـ `makemigrations` على Windows تُكتب بـ `CRLF`؛ تُحوَّل إلى `LF` قبل الـ commit.
+  - أوامر `vercel` يشغّلها المستخدم من طرفيته (قد لا يكون الأمر في `PATH` طرفية الوكيل)؛ ويراجع الوكيل قائمة الملفات المرفوعة قبل كل نشر.
 
 ---
 
