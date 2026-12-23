@@ -3273,6 +3273,22 @@ class ProductionSettingsTests(TestCase):
         self.assertTrue(loaded["SECRET_KEY"].startswith("django-insecure-"))
         self.assertNotIn("SECURE_SSL_REDIRECT", loaded)
 
+    def test_vercel_system_domains_are_allowed(self):
+        loaded = self._load_settings(
+            DJANGO_DEBUG="False",
+            DJANGO_SECRET_KEY="test-only-" + "x" * 50,
+            DJANGO_ALLOWED_HOSTS="",
+            DJANGO_CSRF_TRUSTED_ORIGINS="",
+            VERCEL_URL="app-abc123.vercel.app",
+            VERCEL_BRANCH_URL="app-git-dev.vercel.app",
+            VERCEL_PROJECT_PRODUCTION_URL="app.vercel.app",
+        )
+        self.assertEqual(
+            loaded["ALLOWED_HOSTS"],
+            ["app-abc123.vercel.app", "app-git-dev.vercel.app", "app.vercel.app"],
+        )
+        self.assertIn("https://app-abc123.vercel.app", loaded["CSRF_TRUSTED_ORIGINS"])
+
     def test_tc_s38_uses_sqlite_without_database_url(self):
         loaded = self._load_settings(DJANGO_DEBUG="True", DATABASE_URL="")
         self.assertEqual(loaded["DATABASES"]["default"]["ENGINE"], "django.db.backends.sqlite3")

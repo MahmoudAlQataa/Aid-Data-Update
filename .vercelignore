@@ -1,0 +1,8 @@
+# Allowlist: upload ONLY what the app needs to run on Vercel.
+# Everything else (.env, db.sqlite3, DB-in-Excel/, venv/, docs, logs) is never uploaded.
+/*
+!beneficiaries
+!config
+!manage.py
+!requirements.txt
+!.python-version
