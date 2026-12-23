@@ -3273,6 +3273,35 @@ class ProductionSettingsTests(TestCase):
         self.assertTrue(loaded["SECRET_KEY"].startswith("django-insecure-"))
         self.assertNotIn("SECURE_SSL_REDIRECT", loaded)
 
+    def test_tc_s38_uses_sqlite_without_database_url(self):
+        loaded = self._load_settings(DJANGO_DEBUG="True", DATABASE_URL="")
+        self.assertEqual(loaded["DATABASES"]["default"]["ENGINE"], "django.db.backends.sqlite3")
+
+    def test_tc_s38_uses_postgres_with_database_url(self):
+        loaded = self._load_settings(
+            DJANGO_DEBUG="True",
+            DATABASE_URL="postgres://user:pass@db.example.test:5432/appdb",
+        )
+        db = loaded["DATABASES"]["default"]
+        self.assertEqual(db["ENGINE"], "django.db.backends.postgresql")
+        self.assertEqual(db["NAME"], "appdb")
+        self.assertEqual(db["HOST"], "db.example.test")
+        self.assertEqual(db["CONN_MAX_AGE"], 0)
+        self.assertEqual(db["OPTIONS"]["sslmode"], "require")
+
+    def test_tc_s38_whitenoise_configured_after_security_middleware(self):
+        loaded = self._load_settings(DJANGO_DEBUG="True")
+        middleware = loaded["MIDDLEWARE"]
+        self.assertEqual(
+            middleware.index("whitenoise.middleware.WhiteNoiseMiddleware"),
+            middleware.index("django.middleware.security.SecurityMiddleware") + 1,
+        )
+        self.assertEqual(
+            loaded["STORAGES"]["staticfiles"]["BACKEND"],
+            "whitenoise.storage.CompressedManifestStaticFilesStorage",
+        )
+        self.assertTrue(str(loaded["STATIC_ROOT"]).endswith("staticfiles"))
+
 
 class LoginLockoutTests(TestCase):
     """TASK-23: brute-force lockout by identifier and IP (TC-F45 to TC-F47, TC-S36)."""
