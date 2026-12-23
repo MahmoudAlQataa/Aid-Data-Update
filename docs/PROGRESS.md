@@ -9,7 +9,7 @@
 - **المرحلة الحالية:** اكتملت مهام المرحلة الأولى (`TASK-01` إلى `TASK-06`) ومهام المرحلة الثانية بكامل محاورها الثلاثة: المحور الأول (`TASK-07` إلى `TASK-10`)، والمحور الثاني (`TASK-11` إلى `TASK-14`)، والمحور الثالث (`TASK-15` إلى `TASK-17`) بنجاح.
 - **التعديلات ما قبل المرحلة الثالثة (`TASK-18` إلى `TASK-21`):** منجزة (Ran 104 tests — OK).
 - **نطاق التركيز الحالي:** **المرحلة الثالثة (Phase 3)** — تم توثيق متطلباتها في `docs/PRD.md` (القسم 7) و`database/schema.md` (القسم 10) و`docs/TEST_CASES.md` (القسم 7)، وتقسيمها إلى المهام `TASK-22` إلى `TASK-28` في `docs/TASKS.md`.
-- **المهمة التالية:** `TASK-26` (إعداد Vercel ونشر تجريبي على فرع `dev`). تم إنجاز `TASK-22` إلى `TASK-25`. تُنفَّذ مهمة واحدة في كل محادثة.
+- **المهمة التالية:** `TASK-27` (استيراد ملف الإكسل) بعد انتهاء المستخدم من تعديل الملف وإعطاء إذن القراءة. تم إنجاز `TASK-22` إلى `TASK-26`، والتطبيق منشور على `https://mushahara-aid.vercel.app` ببيانات تجريبية. تُنفَّذ مهمة واحدة في كل محادثة.
 
 ### ملخص التسليم للمحادثة الجديدة (Phase 3 Handoff)
 
@@ -245,6 +245,17 @@
 - **التحقق النهائي:** `manage.py test` على SQLite مع `DATABASE_URL` فارغ (Ran 122 tests — OK)، فالاختبارات لا تحتاج إنترنت.
 - **ملاحظة للمستخدم:** إعادة `.env` إلى SQLite بتعليق سطر `DATABASE_URL` (إضافة `#` في بدايته) بعد انتهاء التجربة، أو إبقاؤه عند الحاجة للعمل على فرع `dev`.
 - **Commit:** `docs(progress): record Neon dev verification and close TASK-25`
+
+### [TASK-26] — إعداد Vercel ونشر تجريبي على فرع `dev`
+
+- **التاريخ:** 2026-12-23
+- **قراءة التوثيق الرسمي (2026-12-23):** Django يُكتشف تلقائياً على Vercel من `manage.py` (ثم `WSGI_APPLICATION`)، ويُشغَّل `collectstatic` تلقائياً وقت البناء عند وجود `STATIC_ROOT`، فلا حاجة إلى `vercel.json` أو أمر بناء. Python 3.13 مدعوم (الافتراضي 3.12). الـ CLI يرفع مجلد المشروع كاملاً عدا قائمة افتراضية لا تشمل `.env`، و`.vercelignore` هو آلية الاستثناء الموثقة. وأول نشر لمشروع جديد يكون Production دائماً.
+- **ما تم إنجازه (الكود، commit `bf412c8`):** `.python-version` (`3.13`)، و`.vercelignore` بأسلوب allowlist (يرفع `beneficiaries/` و`config/` و`manage.py` و`requirements.txt` و`.python-version` فقط، فلا تُرفع `.env` و`.env.local` و`db.sqlite3` و`DB-in-Excel/`)، وإضافة `VERCEL_URL` و`VERCEL_BRANCH_URL` و`VERCEL_PROJECT_PRODUCTION_URL` تلقائياً إلى `ALLOWED_HOSTS` و`CSRF_TRUSTED_ORIGINS` (لأن كل نشر Preview يأخذ رابطاً جديداً) مع اختبار لها.
+- **خطوات المستخدم:** تثبيت Vercel CLI (`69.8.0`)، وإنشاء حساب Hobby، و`vercel login` و`vercel link` (المشروع `mushahara-aid`، دون ربط GitHub)، وإرجاع تعديل `vercel link` على `.gitignore`. وإضافة المتغيرات لبيئتي Production وPreview: `DJANGO_SECRET_KEY` (جديد، Sensitive) و`DATABASE_URL` (فرع Neon `dev`، Sensitive) و`DJANGO_DEBUG=False` و`ADMIN_USERNAME`، مع إبقاء خيار System Environment Variables مفعّلاً. ولم تُضف `ADMIN_PASSWORD` و`ADMIN_EMAIL` (يُستخدمان فقط في `create_initial_admin` محلياً).
+- **النشر:** بموافقة المستخدم، `vercel deploy` من جهازه بعد مراجعة قائمة الملفات المرفوعة (41 ملفاً). ولأنه أول نشر صار Production على `https://mushahara-aid.vercel.app`، متصلاً بفرع Neon `dev` (بيانات تجريبية فقط). ستُستبدل متغيرات Production بفرع `production` في `TASK-28`.
+- **التحقق على الرابط الحي (عبر HTTPS):** تحويل `http` إلى `https` (308)، وصفحة دخول المستفيد (200، RTL) مع HSTS (`max-age=3600`) وكوكي CSRF آمن، وملف ثابت (200)، وصفحة 404 دون صفحة Debug، ودخول المستفيد وفتح `/review/` وحفظ طلب بحالة `قيد المراجعة`، وقفل الدخول بعد 5 محاولات خاطئة، ودخول الأدمن ولوحته مع ظهور الأسر التجريبية. وبقي على فرع `dev` طلب تجريبي واحد بحالة `قيد المراجعة` للأسرة `100000001`.
+- **التحقق المحلي:** `manage.py test` على SQLite (Ran 123 tests — OK).
+- **Commit:** `docs(progress): record Vercel deployment and close TASK-26`
 
 ---
 
