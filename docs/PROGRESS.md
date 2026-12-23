@@ -9,7 +9,7 @@
 - **المرحلة الحالية:** اكتملت مهام المرحلة الأولى (`TASK-01` إلى `TASK-06`) ومهام المرحلة الثانية بكامل محاورها الثلاثة: المحور الأول (`TASK-07` إلى `TASK-10`)، والمحور الثاني (`TASK-11` إلى `TASK-14`)، والمحور الثالث (`TASK-15` إلى `TASK-17`) بنجاح.
 - **التعديلات ما قبل المرحلة الثالثة (`TASK-18` إلى `TASK-21`):** منجزة (Ran 104 tests — OK).
 - **نطاق التركيز الحالي:** **المرحلة الثالثة (Phase 3)** — تم توثيق متطلباتها في `docs/PRD.md` (القسم 7) و`database/schema.md` (القسم 10) و`docs/TEST_CASES.md` (القسم 7)، وتقسيمها إلى المهام `TASK-22` إلى `TASK-28` في `docs/TASKS.md`.
-- **المهمة التالية:** استكمال `TASK-25` على Neon (خطوات المستخدم ثم التجربة على فرع `dev`). تم إنجاز `TASK-22` إلى `TASK-24` والجزء البرمجي من `TASK-25`. تُنفَّذ مهمة واحدة في كل محادثة.
+- **المهمة التالية:** `TASK-26` (إعداد Vercel ونشر تجريبي على فرع `dev`). تم إنجاز `TASK-22` إلى `TASK-25`. تُنفَّذ مهمة واحدة في كل محادثة.
 
 ### ملخص التسليم للمحادثة الجديدة (Phase 3 Handoff)
 
@@ -234,14 +234,17 @@
 - **التحقق:** `manage.py check` (0 issues)، و`manage.py test` (Ran 119 tests — OK)، وتشغيل `seed_demo_data` يدوياً مع `DJANGO_DEBUG=False` ومفتاح مؤقت رُفض برسالة الخطأ.
 - **Commit:** `feat(commands): block seed_demo_data when DEBUG is False (TASK-24)`
 
-### [TASK-25] — دعم Postgres (Neon) والملفات الثابتة *(الجزء البرمجي)*
+### [TASK-25] — دعم Postgres (Neon) والملفات الثابتة
 
 - **التاريخ:** 2026-12-23
 - **ما تم إنجازه:** تثبيت `psycopg[binary]==3.3.10` و`dj-database-url==3.2.0` و`whitenoise==6.12.0` داخل `venv` وإضافتها إلى `requirements.txt`. في `config/settings.py`: عند وجود `DATABASE_URL` تُستخدم Postgres عبر `dj_database_url.parse(..., conn_max_age=0, ssl_require=True)`، وإلا SQLite المحلية. وإضافة `WhiteNoiseMiddleware` بعد `SecurityMiddleware` مباشرة، و`STATIC_ROOT = BASE_DIR / "staticfiles"`، و`STORAGES` بتخزين `CompressedManifestStaticFilesStorage`. وإضافة `DATABASE_URL=` (فارغ) إلى `.env.example`. وإضافة 3 اختبارات `TC-S38` إلى `ProductionSettingsTests` (SQLite بدون الرابط، وPostgres مع رابط وهمي و`sslmode=require` و`CONN_MAX_AGE=0`، وترتيب الـ middleware والتخزين).
 - **التوافق:** Django 6.1.4 يتطلب `psycopg >= 3.1.12` (المثبّت 3.3.10). `dj-database-url` 3.2.0 يعلن دعم Django 6.1. `whitenoise` 6.12.0 يعلن دعم Django حتى 6.0 فقط، لكن `collectstatic` (130 ملفاً، 390 بعد المعالجة) والاختبارات نجحت على 6.1.4 دون مشاكل.
 - **التحقق:** `collectstatic --noinput` ناجح محلياً (`staticfiles/` مستثنى في `.gitignore`)، و`manage.py check` (0 issues)، و`manage.py test` على SQLite دون `DATABASE_URL` (Ran 122 tests — OK)، و`check --deploy` بمتغيرات وهمية (يبقى `security.W021` فقط كما في TASK-22).
-- **المتبقي (يتطلب المستخدم):** **[المستخدم]** إنشاء مشروع Neon (منطقة Frankfurt) وفرع `dev` ووضع الرابط المجمّع (`-pooler`) في `.env` المحلي باسم `DATABASE_URL`. ثم **[موافقة]** تشغيل `migrate` و`create_initial_admin` و`seed_demo_data` (بـ `DJANGO_DEBUG=True`) على فرع `dev` والتحقق من الدخول والحفظ (`TC-S38`). ثم إعادة `.env` إلى SQLite.
-- **Commit:** `feat(settings): add Postgres via DATABASE_URL and whitenoise static files (TASK-25)`
+- **Commit (الجزء البرمجي):** `feat(settings): add Postgres via DATABASE_URL and whitenoise static files (TASK-25)`
+- **التجربة على Neon (2026-12-23):** أنشأ المستخدم مشروع Neon (منطقة AWS Frankfurt) وفرع `dev` (مع تعطيل الحذف التلقائي)، ووضع الرابط المجمّع في `.env` المحلي. وبموافقته: الاتصال يعمل عبر مضيف `-pooler` (PostgreSQL 18)، و`migrate` طبّق كل الترحيلات حتى `0007_loginattempt`، و`create_initial_admin` أنشأ حساب الأدمن الرئيسي، و`seed_demo_data` أنشأ 5 أسر تجريبية. وبسكربت تحقق عبر `django.test.Client` على فرع `dev`: دخول المستفيد وصفحة `/review/` (200)، وحفظ طلب بحالة `قيد المراجعة`، ودخول الأدمن ولوحته (200)، وتفعيل قفل الدخول بعد 5 محاولات (مسار `select_for_update` على Postgres)، وتقديم ملف ثابت عبر `whitenoise` (200). ثم حُذف الطلب التجريبي وسجلات `LoginAttempt` الناتجة عن التحقق (`TC-S38`).
+- **التحقق النهائي:** `manage.py test` على SQLite مع `DATABASE_URL` فارغ (Ran 122 tests — OK)، فالاختبارات لا تحتاج إنترنت.
+- **ملاحظة للمستخدم:** إعادة `.env` إلى SQLite بتعليق سطر `DATABASE_URL` (إضافة `#` في بدايته) بعد انتهاء التجربة، أو إبقاؤه عند الحاجة للعمل على فرع `dev`.
+- **Commit:** `docs(progress): record Neon dev verification and close TASK-25`
 
 ---
 
