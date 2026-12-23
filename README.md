@@ -57,18 +57,19 @@
 2. **حقل `الجنس` لكل فرد:** إجباري في بطاقة الفرد بواجهة المستفيد، ويظهر في نافذتي المعاينة ومراجعة الطلب.
 3. **تخفيف الإلزام في لوحة الأدمن:** إضافة الأسرة وتعديلها تتطلبان `رقم هوية رب الأسرة` و`رقم الجوال 1` فقط، وتقبل جداول البيانات الأصلية الحقول الناقصة تمهيداً لاستيراد الإكسل، مع بقاء التحقق الصارم كاملاً في واجهة المستفيد.
 
-### Phase 3 — النشر (قادم)
+### Phase 3 — النشر (جارٍ: منشور ببيانات تجريبية)
 
-- النشر على **Vercel** مع قاعدة بيانات **Neon Postgres** في الإنتاج (قرار معتمد في `docs/PRD.md`، القسم 6)، مع بقاء SQLite للتطوير المحلي.
-- استيراد ملف الإكسل الحقيقي إلى قاعدة البيانات.
+- النشر على **Vercel** مع قاعدة بيانات **Neon Postgres** (قرار معتمد في `docs/PRD.md`، القسم 6)، مع بقاء SQLite للتطوير المحلي والاختبارات.
+- النسخة الحالية منشورة على نطاق `*.vercel.app` ومتصلة بفرع Neon `dev` **ببيانات تجريبية فقط**، لعرض النظام قبل استيراد البيانات الحقيقية.
 - المتطلبات التفصيلية في `docs/PRD.md` (القسم 7)، والمهام `TASK-22` إلى `TASK-28` في `docs/TASKS.md`:
-  1. إعدادات الإنتاج من متغيرات البيئة و`requirements.txt`.
-  2. حماية تسجيل الدخول من التخمين (قفل حسب المعرّف وعنوان IP).
-  3. منع أوامر التطوير (`seed_demo_data`) في الإنتاج.
-  4. دعم Postgres (Neon) والملفات الثابتة (`whitenoise`).
-  5. إعداد Vercel ونشر تجريبي على فرع `dev`.
-  6. أمر استيراد الإكسل `import_excel` (مع `--dry-run` وملف log).
-  7. النشر الفعلي وتوثيق التشغيل والنسخ الاحتياطي (`docs/DEPLOYMENT.md`).
+  1. **(منجز)** إعدادات الإنتاج من متغيرات البيئة و`requirements.txt`.
+  2. **(منجز)** حماية تسجيل الدخول من التخمين (قفل حسب المعرّف وعنوان IP، محفوظ في قاعدة البيانات).
+  3. **(منجز)** منع أوامر التطوير (`seed_demo_data`) في الإنتاج.
+  4. **(منجز)** دعم Postgres (Neon) والملفات الثابتة (`whitenoise`).
+  5. **(منجز)** إعداد Vercel ونشر تجريبي متصل بفرع Neon `dev`.
+  6. **(مؤجل)** أمر استيراد الإكسل `import_excel` (مع `--dry-run` وملف log).
+  7. **(مؤجل)** النشر الفعلي بالبيانات الحقيقية وتوثيق التشغيل والنسخ الاحتياطي (`docs/DEPLOYMENT.md`).
+- المهمتان 6 و7 مؤجلتان إلى ما بعد عرض النسخة التجريبية على الإدارة.
 
 ### Post-MVP (مراحل لاحقة)
 
@@ -82,8 +83,9 @@
 | --- | --- | --- |
 | **Backend** | Python + Django (`6.1.4`) | البنية الأساسية للنظام والتحقق وإدارة الجلسات |
 | **Frontend** | Django Templates (HTML/CSS/JS) | واجهة عربية RTL بأقل تعقيد (مع Tailwind CSS عند اللزوم) |
-| **Database** | SQLite (`db.sqlite3`) / Neon Postgres | SQLite للتطوير والاختبار المحلي، وNeon Postgres في الإنتاج (معتمد للمرحلة الثالثة) |
-| **Hosting** | Vercel | معتمد للمرحلة الثالثة (لم يُنفّذ بعد) |
+| **Database** | SQLite (`db.sqlite3`) / Neon Postgres | SQLite للتطوير والاختبار المحلي، وNeon Postgres عند ضبط `DATABASE_URL` (عبر `psycopg` و`dj-database-url`) |
+| **Static Files** | `whitenoise` | الملفات الثابتة مضغوطة بأسماء مُجزّأة (`collectstatic`) |
+| **Hosting** | Vercel (Python 3.13) | منشور بنسخة تجريبية؛ Django يُكتشف تلقائياً دون `vercel.json` |
 
 ---
 
@@ -100,7 +102,7 @@ Aid-Data-Update/
 │   ├── dashboard_views.py  # لوحة الأدمن (/dashboard/...)
 │   ├── urls.py             # مسارات التطبيق
 │   ├── templates/          # قوالب Django العربية (RTL)
-│   ├── management/         # أوامر الإدارة: create_initial_admin, seed_demo_data
+│   ├── management/         # أوامر الإدارة: create_initial_admin, seed_demo_data (للتطوير فقط)
 │   ├── migrations/         # ترحيلات قاعدة البيانات
 │   └── tests.py            # اختبارات الوحدة والتكامل
 ├── docs/                   # PRD, TASKS, PROGRESS, TEST_CASES, LESSONS
@@ -109,12 +111,14 @@ Aid-Data-Update/
 ├── AGENTS.md               # قواعد العمل والحوكمة للوكلاء
 ├── .env.example            # قالب متغيرات البيئة (إعدادات Django وحساب الأدمن الرئيسي)
 ├── requirements.txt        # الحزم المثبّتة بإصداراتها
+├── .python-version         # إصدار Python على Vercel (3.13)
+├── .vercelignore           # قائمة سماح بما يُرفع إلى Vercel (لا تُرفع .env ولا البيانات المحلية)
 ├── .gitattributes          # إلزام نهايات الأسطر LF
 ├── manage.py               # أداة إدارة وتشغيل Django
 └── README.md               # نقطة الدخول الرئيسية للمشروع
 ```
 
-> ملفات محلية غير مرفوعة على Git (محمية في `.gitignore`): `venv/`، `db.sqlite3`، `.env`، ومجلد `DB-in-Excel/` (بيانات حقيقية حساسة).
+> ملفات محلية غير مرفوعة على Git (محمية في `.gitignore`): `venv/`، `db.sqlite3`، `.env` و`.env.local`، و`.vercel/`، و`staticfiles/`، ومجلد `DB-in-Excel/` (بيانات حقيقية حساسة).
 
 ---
 
@@ -132,7 +136,7 @@ Aid-Data-Update/
    pip install -r requirements.txt
    ```
 
-3. إنشاء ملف `.env` من القالب `.env.example` وتعبئة `ADMIN_USERNAME` و`ADMIN_PASSWORD` و`ADMIN_EMAIL`، مع إبقاء `DJANGO_DEBUG=True` للتطوير المحلي (الافتراضي عند غيابه `False`، وعندها يصبح `DJANGO_SECRET_KEY` إلزامياً). متغيرات الإنتاج (`DJANGO_SECRET_KEY` و`DJANGO_ALLOWED_HOSTS` و`DJANGO_CSRF_TRUSTED_ORIGINS`) موضحة في `docs/PRD.md` (القسم 7.2).
+3. إنشاء ملف `.env` من القالب `.env.example` وتعبئة `ADMIN_USERNAME` و`ADMIN_PASSWORD` و`ADMIN_EMAIL`، مع إبقاء `DJANGO_DEBUG=True` للتطوير المحلي (الافتراضي عند غيابه `False`، وعندها يصبح `DJANGO_SECRET_KEY` إلزامياً)، وترك `DATABASE_URL` فارغاً أو معلّقاً لاستخدام SQLite المحلية (عند ضبطه يتصل المشروع، والاختبارات أيضاً، بقاعدة Neon). متغيرات الإنتاج (`DJANGO_SECRET_KEY` و`DJANGO_ALLOWED_HOSTS` و`DJANGO_CSRF_TRUSTED_ORIGINS`) موضحة في `docs/PRD.md` (القسم 7.2).
 
 4. تطبيق ترحيلات قاعدة البيانات:
 
