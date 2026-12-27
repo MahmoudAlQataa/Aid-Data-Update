@@ -299,13 +299,30 @@ class Command(BaseCommand):
         if MAIN_SHEET not in workbook.sheetnames:
             raise CommandError(f"الشيت الأساسي «{MAIN_SHEET}» غير موجود في الملف.")
         stats = {"families": 0, "members": 0, "family_flags": 0}
-        families = self._import_main(workbook, log, stats)
-        for sheet_name, config in SUB_SHEETS.items():
-            if sheet_name not in workbook.sheetnames:
+        present = {n: c for n, c in SUB_SHEETS.items() if n in workbook.sheetnames}
+        for sheet_name in SUB_SHEETS:
+            if sheet_name not in present:
                 log.note(sheet_name, "-", "الشيت غير موجود في الملف؛ تم تخطيه.")
-                continue
+        self.excluded = self._find_excluded_families(workbook, present)
+        families = self._import_main(workbook, log, stats)
+        for sheet_name, config in present.items():
             self._import_sub_sheet(workbook, sheet_name, config, families, log, stats)
         return stats
+
+    def _find_excluded_families(self, workbook, sub_sheets):
+        """Head IDs whose own ID appears in a sub-sheet with no matching head field
+        (e.g. the head is listed as a martyr). The user decided to skip the whole family."""
+        excluded = {}
+        for sheet_name, config in sub_sheets.items():
+            if config["flag"] in HEAD_FLAGS:
+                continue
+            for row_no, values in self._read_sheet(
+                workbook, sheet_name, config["columns"], ("id", "head_id")
+            ):
+                head_id = _clean_digits(values.get("head_id"))
+                if head_id and head_id == _clean_digits(values.get("id")):
+                    excluded.setdefault(head_id, f"شيت «{sheet_name}» الصف {row_no}")
+        return excluded
 
     def _import_main(self, workbook, log, stats):
         sheet = MAIN_SHEET
@@ -345,6 +362,15 @@ class Command(BaseCommand):
             if not MOBILE_RE.fullmatch(mobile_1):
                 log.reject(
                     sheet, row_no, f"رقم الجوال «{mobile_1}» غير صالح (الهوية {head_id})."
+                )
+                continue
+
+            if head_id in self.excluded:
+                log.reject(
+                    sheet,
+                    row_no,
+                    f"رب الأسرة {head_id} مسجل في {self.excluded[head_id]} بهويته نفسها "
+                    f"(مثل رب أسرة شهيد)؛ استُبعدت الأسرة كاملة.",
                 )
                 continue
 
@@ -413,7 +439,9 @@ class Command(BaseCommand):
             head_id = _clean_digits(values.get("head_id"))
             family = families.get(head_id)
             if family is None:
-                if Family.objects.filter(head_national_id=head_id).exists():
+                if head_id in self.excluded:
+                    reason = f"الأسرة {head_id} مستبعدة كاملة (رب الأسرة مسجل بهويته في شيت فرعي)."
+                elif Family.objects.filter(head_national_id=head_id).exists():
                     reason = f"الأسرة {head_id} موجودة مسبقاً من استيراد سابق؛ تم تخطي الصف."
                 else:
                     reason = f"لا توجد أسرة مستوردة برقم هوية رب الأسرة «{head_id}»."

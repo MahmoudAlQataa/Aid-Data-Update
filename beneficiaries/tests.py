@@ -3685,3 +3685,24 @@ class ImportExcelCommandTests(TestCase):
         self.assertIn("الصفوف المرفوضة: 1", out)
         self.assertIn("التحذيرات: 0", out)
         self.assertIn(os.path.join(self.log_dir, logs[0]), out)
+
+    def test_family_whose_head_is_listed_as_martyr_is_skipped_entirely(self):
+        path = self._workbook(
+            [self._main_row(111111111, "0591111111"), self._main_row(222222222, "0592222222")],
+            sheets={
+                "الايتام": (
+                    ["م", "اسم_اليتيم", "هوية_اليتيم", "تاريخ الميلاد", "هوية_ولي_الامر", "اسم_ولي_الامر"],
+                    [[1, "يتيم وهمي", 400000001, date(2016, 5, 4), 111111111, "x"]],
+                ),
+                "الشهداء": (
+                    ["م", "اسم_الشهيد", "هوية_الشهيد", "تاريخ_الاستشهاد", "هوية_رب_الاسرة", "اسم_رب_الاسرة"],
+                    [[1, "رب أسرة وهمي", 111111111, date(2024, 1, 1), 111111111, "x"]],
+                ),
+            },
+        )
+        _, log = self._run(path)
+        self.assertEqual(list(Family.objects.values_list("head_national_id", flat=True)), ["222222222"])
+        self.assertFalse(FamilyMember.objects.exists())
+        self.assertIn("الشيت: الاساسي | الصف: 2 | رب الأسرة 111111111 مسجل في شيت «الشهداء» الصف 2", log)
+        self.assertIn("الشيت: الايتام | الصف: 2 | الأسرة 111111111 مستبعدة كاملة", log)
+        self.assertIn("الشيت: الشهداء | الصف: 2 | الأسرة 111111111 مستبعدة كاملة", log)
