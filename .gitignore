@@ -42,6 +42,7 @@ staticfiles/
 media/
 local_settings.py
 *.log
+logs/
 
 # Virtual environments
 venv/

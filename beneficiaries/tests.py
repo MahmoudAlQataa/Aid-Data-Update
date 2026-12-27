@@ -1,5 +1,5 @@
 import os
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from io import StringIO
 from unittest.mock import patch
 
@@ -3477,3 +3477,211 @@ class LoginLockoutTests(TestCase):
         self.assertEqual(get_client_ip(request), "203.0.113.5")
         request = factory.get("/", REMOTE_ADDR="198.51.100.7")
         self.assertEqual(get_client_ip(request), "198.51.100.7")
+
+
+class ImportExcelCommandTests(TestCase):
+    """TASK-27: import_excel command on a generated fake workbook (TC-F49..F53, TC-S39..S42)."""
+
+    MAIN_HEADER = [
+        "م", "الهوية", "الاسم", "الجوال", "جوال_2", "الجنس",
+        "الحالة_الاجتماعية", "عدد_الافراد", "هوية_الزوج", "اسم_الزوج", "وضع_السكن",
+    ]
+
+    def setUp(self):
+        import tempfile
+
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.log_dir = os.path.join(self.tmp.name, "logs")
+
+    def _main_row(self, head_id, mobile, **extra):
+        row = {
+            "الهوية": head_id, "الاسم": "رب أسرة وهمي", "الجوال": mobile, "جوال_2": None,
+            "الجنس": "ذكر", "الحالة_الاجتماعية": "متزوج/ة", "عدد_الافراد": 4,
+            "هوية_الزوج": None, "اسم_الزوج": "", "وضع_السكن": "خيمة",
+        }
+        row.update(extra)
+        return row
+
+    def _workbook(self, main_rows, sheets=None, name="fake.xlsx"):
+        import openpyxl
+
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "الاساسي"
+        ws.append(self.MAIN_HEADER)
+        for i, row in enumerate(main_rows, start=1):
+            ws.append([i] + [row.get(col) for col in self.MAIN_HEADER[1:]])
+        for title, (header, rows) in (sheets or {}).items():
+            sub = wb.create_sheet(title)
+            sub.append(header)
+            for row in rows:
+                sub.append(row)
+        path = os.path.join(self.tmp.name, name)
+        wb.save(path)
+        return path
+
+    def _run(self, path, *args):
+        out = StringIO()
+        call_command("import_excel", path, "--log-dir", self.log_dir, *args, stdout=out)
+        logs = sorted(os.listdir(self.log_dir))
+        with open(os.path.join(self.log_dir, logs[-1]), encoding="utf-8") as handle:
+            return out.getvalue(), handle.read()
+
+    # ---------------------------------------------------------------- failure
+    def test_invalid_empty_and_duplicate_head_ids_are_rejected(self):
+        path = self._workbook([
+            self._main_row(None, "0591111111"),
+            self._main_row(12345678, "0591111112"),
+            self._main_row(111111111, "0591111113"),
+            self._main_row(111111111, "0591111114"),
+            self._main_row(222222222, "0591111115"),
+        ])
+        _, log = self._run(path)
+        self.assertEqual(list(Family.objects.values_list("head_national_id", flat=True)), ["222222222"])
+        self.assertIn("الشيت: الاساسي | الصف: 2 | رقم هوية رب الأسرة فارغ", log)
+        self.assertIn("الصف: 3 | رقم هوية رب الأسرة «12345678» ليس 9 أرقام", log)
+        self.assertIn("الصف: 4 | رقم هوية رب الأسرة 111111111 مكرر", log)
+        self.assertIn("الصف: 5 | رقم هوية رب الأسرة 111111111 مكرر", log)
+
+    def test_empty_or_invalid_mobile_is_rejected(self):
+        path = self._workbook([
+            self._main_row(111111111, None),
+            self._main_row(222222222, "059111"),
+            self._main_row(333333333, "01234567890"),
+        ])
+        _, log = self._run(path)
+        self.assertFalse(Family.objects.exists())
+        self.assertIn("الصف: 2 | رقم الجوال فارغ", log)
+        self.assertIn("الصف: 3 | رقم الجوال «059111» غير صالح", log)
+        self.assertIn("الصف: 4 | رقم الجوال «01234567890» غير صالح", log)
+
+    def test_sub_sheet_row_with_unknown_or_rejected_family_is_skipped(self):
+        path = self._workbook(
+            [self._main_row(111111111, "0591111111"), self._main_row(222222222, None)],
+            sheets={
+                "الايتام": (
+                    ["م", "اسم_اليتيم", "هوية_اليتيم", "تاريخ الميلاد", "هوية_ولي_الامر", "اسم_ولي_الامر"],
+                    [
+                        [1, "يتيم أ", 400000001, date(2015, 1, 1), 999999999, "x"],
+                        [2, "يتيم ب", 400000002, date(2015, 1, 1), 222222222, "x"],
+                        [3, "يتيم ج", 400000003, date(2015, 1, 1), 111111111, "x"],
+                    ],
+                )
+            },
+        )
+        _, log = self._run(path)
+        self.assertEqual(FamilyMember.objects.count(), 1)
+        self.assertIn("الشيت: الايتام | الصف: 2 | لا توجد أسرة مستوردة", log)
+        self.assertIn("الشيت: الايتام | الصف: 3 | لا توجد أسرة مستوردة", log)
+
+    def test_dry_run_saves_nothing_but_writes_log(self):
+        path = self._workbook([self._main_row(111111111, "0591111111")])
+        out, log = self._run(path, "--dry-run")
+        self.assertFalse(Family.objects.exists())
+        self.assertIn("لم يُحفظ أي شيء", out)
+        self.assertIn("الأسر المستوردة: 1", log)
+
+    def test_missing_or_invalid_file_raises_command_error(self):
+        with self.assertRaises(CommandError):
+            call_command("import_excel", os.path.join(self.tmp.name, "missing.xlsx"))
+        bad = os.path.join(self.tmp.name, "bad.xlsx")
+        with open(bad, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("not an excel file")
+        with self.assertRaises(CommandError):
+            call_command("import_excel", bad)
+        self.assertFalse(Family.objects.exists())
+        self.assertFalse(os.path.exists(self.log_dir))
+
+    # ---------------------------------------------------------------- success
+    def test_mobile_normalisation_and_shared_mobile(self):
+        path = self._workbook([
+            self._main_row(111111111, 591234567),
+            self._main_row(222222222, 591234567.0),
+            self._main_row(333333333, "0597654321", **{"جوال_2": "\u200f\u202a0591112222\u202c"}),
+        ])
+        self._run(path)
+        self.assertEqual(Family.objects.get(head_national_id="111111111").mobile_1, "0591234567")
+        self.assertEqual(Family.objects.get(head_national_id="222222222").mobile_1, "0591234567")
+        third = Family.objects.get(head_national_id="333333333")
+        self.assertEqual(third.mobile_1, "0597654321")
+        self.assertEqual(third.mobile_2, "0591112222")
+
+    def test_fields_imported_as_is_with_lookup_warnings_and_sub_sheets(self):
+        path = self._workbook(
+            [
+                self._main_row(
+                    111111111, "0591111111",
+                    **{"الحالة_الاجتماعية": "ارمل/ة", "هوية_الزوج": 500000001, "اسم_الزوج": "زوجة وهمية"},
+                ),
+                self._main_row(
+                    222222222, "0592222222",
+                    **{"وضع_السكن": "قيمة غير معروفة", "هوية_الزوج": "نص", "عدد_الافراد": 7},
+                ),
+            ],
+            sheets={
+                "الايتام": (
+                    ["م", "اسم_اليتيم", "هوية_اليتيم", "تاريخ الميلاد", "هوية_ولي_الامر", "اسم_ولي_الامر"],
+                    [[1, "يتيم وهمي", 400000001, datetime(2016, 5, 4), 111111111, "x"], [2, None, None, None, None, None]],
+                ),
+                "الشهداء": (
+                    ["م", "اسم_الشهيد", "هوية_الشهيد", "تاريخ_الاستشهاد", "هوية_رب_الاسرة", "اسم_رب_الاسرة"],
+                    [
+                        [1, "زوجة وهمية", 500000001, "17/12/2023", 111111111, "x"],
+                        [2, "شهيد وهمي", 400000009, "2025\\10\\28", 222222222, "x"],
+                        [3, "شهيد آخر", 400000010, "202509/15", 222222222, "x"],
+                    ],
+                ),
+            },
+        )
+        _, log = self._run(path)
+        first = Family.objects.get(head_national_id="111111111")
+        self.assertEqual(first.marital_status.code, "widowed")
+        self.assertEqual(first.head_gender.code, "male")
+        self.assertEqual(first.housing_status.code, "tent")
+        self.assertTrue(first.spouse_is_martyr)
+        self.assertEqual(first.spouse_martyrdom_date, date(2023, 12, 17))
+        orphan = first.members.get()
+        self.assertTrue(orphan.is_orphan)
+        self.assertEqual(orphan.birth_date, date(2016, 5, 4))
+
+        second = Family.objects.get(head_national_id="222222222")
+        self.assertIsNone(second.housing_status)
+        self.assertIsNone(second.spouse_national_id)
+        self.assertEqual(second.family_size, 7)
+        martyrs = {m.national_id: m for m in second.members.all()}
+        self.assertEqual(martyrs["400000009"].martyrdom_date, date(2025, 10, 28))
+        self.assertIsNone(martyrs["400000010"].martyrdom_date)
+        self.assertIn("قيمة وضع السكن «قيمة غير معروفة» غير موجودة", log)
+        self.assertIn("هوية الزوج/ة «نص» ليست 9 أرقام", log)
+        self.assertIn("التاريخ «202509/15» غير مفهوم", log)
+
+    def test_rerun_creates_no_duplicates(self):
+        path = self._workbook(
+            [self._main_row(111111111, "0591111111")],
+            sheets={
+                "الايتام": (
+                    ["م", "اسم_اليتيم", "هوية_اليتيم", "تاريخ الميلاد", "هوية_ولي_الامر", "اسم_ولي_الامر"],
+                    [[1, "يتيم وهمي", 400000001, date(2016, 5, 4), 111111111, "x"]],
+                )
+            },
+        )
+        self._run(path)
+        out, log = self._run(path)
+        self.assertEqual(Family.objects.count(), 1)
+        self.assertEqual(FamilyMember.objects.count(), 1)
+        self.assertIn("الأسرة 111111111 موجودة مسبقاً", log)
+        self.assertIn("الأسر المستوردة: 0", out)
+
+    def test_log_file_name_and_summary(self):
+        import re as regex
+
+        path = self._workbook([self._main_row(111111111, "0591111111"), self._main_row(None, "0592222222")])
+        out, _ = self._run(path)
+        logs = os.listdir(self.log_dir)
+        self.assertEqual(len(logs), 1)
+        self.assertRegex(logs[0], regex.compile(r"^import_\d{8}_\d{6}\.log$"))
+        self.assertIn("الأسر المستوردة: 1", out)
+        self.assertIn("الصفوف المرفوضة: 1", out)
+        self.assertIn("التحذيرات: 0", out)
+        self.assertIn(os.path.join(self.log_dir, logs[0]), out)

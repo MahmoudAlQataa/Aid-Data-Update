@@ -1,6 +1,8 @@
 asgiref==3.13.0
 dj-database-url==3.2.0
 Django==6.1.4
+et-xmlfile==2.0.0
+openpyxl==3.1.5
 psycopg[binary]==3.3.10
 sqlparse==0.6.1
 tzdata==2026.6
