@@ -45,6 +45,7 @@
 | `head_national_id` | CharField(9) | Unique, Index | رقم هوية رب الأسرة (9 أرقام) |
 | `head_full_name` | CharField(150) | Not Null | اسم رب الأسرة رباعي |
 | `head_gender` | FK(`Gender`) | Protect | الجنس |
+| `head_birth_date` | DateField | Null, Blank | تاريخ ميلاد رب الأسرة (القسم 11) |
 | `marital_status` | FK(`MaritalStatus`) | Protect | الحالة الاجتماعية |
 | `mobile_1` | CharField(10) | Not Null | رقم الجوال الأساسي (`05xxxxxxxx`) |
 | `mobile_2` | CharField(10) | Blank, Null | رقم الجوال الثانوي (اختياري) |
@@ -217,3 +218,13 @@ Lookup Tables (Gender, MaritalStatus, HousingStatus, SpecialCaseType, InjuryType
    - لا يرتبط بأي جدول آخر، ولا يمس بيانات `Family` أو `UpdateRequest`.
 
 2. **لا تغييرات على جداول البيانات الأصلية للاستيراد:** جداول `Family` و`FamilyMember` تقبل الحقول الناقصة منذ التعديلات (القسم 9)، ويبقى `head_national_id` (فريد) و`mobile_1` إلزاميين. أي تغيير إضافي يظهر أثناء كتابة أمر الاستيراد يتطلب موافقة المستخدم أولاً.
+
+---
+
+## 11. تعديلات ما بعد المرحلة الثالثة (Post-Phase 3 Schema Amendments)
+
+1. **إضافة حقل `head_birth_date` في `BaseFamilyData` (`Family` و`UpdateRequest`) — `docs/PRD.md` تعديل 4:**
+   - `head_birth_date`: `DateField(null=True, blank=True)` — تاريخ ميلاد رب الأسرة.
+   - الترحيل يضيف عموداً يقبل `null` فقط، ولا يغيّر أو يحذف أي بيانات قائمة؛ وتبقى قيمته فارغة للأسر الحالية.
+   - الإلزام (إجباري) مطبق في طبقة الخدمة لواجهة المستفيد (`/review/`) فقط، والحقل اختياري في لوحة الأدمن وفي الاستيراد.
+   - على الإنتاج: يُطبَّق الترحيل على Neon **قبل** نشر الكود الجديد، لأن الكود الجديد يقرأ العمود.

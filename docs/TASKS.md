@@ -1,6 +1,6 @@
 # قائمة المهام التنفيذية (TASKS)
 
-**المشروع:** Aid Data Update — Phase 1 (MVP) + Phase 2 + Amendments (منجزة) + Phase 3 (قيد التنفيذ)  
+**المشروع:** Aid Data Update — Phase 1 (MVP) + Phase 2 + Amendments (منجزة) + Phase 3 (منجزة) + Post-Phase 3 Amendments (قيد التنفيذ)  
 **المرجع:** [docs/PRD.md](file:///f:/Mahmoud/build-with-agents/Aid-Data-Update/docs/PRD.md) | [database/schema.md](file:///f:/Mahmoud/build-with-agents/Aid-Data-Update/database/schema.md)  
 **قاعدة العمل:** تُنفّذ كل مهمة على حدة وتُختبر (`manage.py check` و `manage.py test`) وتُوثّق في `docs/PROGRESS.md` مع عمل `git commit` قبل الانتقال للمهمة التالية.
 
@@ -471,3 +471,42 @@
   - **[موافقة]** `git push` بعد عرض قائمة الملفات المرفوعة.
 - **معايير القبول:**
   - الموقع يعمل على نطاق الإنتاج `*.vercel.app` بالبيانات الحقيقية، ونجاح `TC-S43`، وتوثيق كامل في `docs/DEPLOYMENT.md` و`docs/PROGRESS.md`.
+
+---
+
+## قائمة مهام تعديلات ما بعد المرحلة الثالثة (Post-Phase 3 Amendments)
+
+> **المرجع:** `docs/PRD.md` (القسم 8) | `database/schema.md` (القسم 11) | `docs/TEST_CASES.md` (القسم 8).
+> **قواعد المرحلة الثالثة** (الموافقة على كل خطوة استضافة، وعدم الاطلاع على الأسرار، وعرض الملفات قبل `git push`) تنطبق هنا أيضاً.
+
+### TASK-29: [تعديل 4] حقل `تاريخ ميلاد رب الأسرة` (محلياً)
+
+- **الحالة:** `TODO`
+- **الأولوية:** عالية | **الاعتماد:** `TASK-28`
+- **المواصفة المرجعية:** `docs/PRD.md` (تعديل 4) | `database/schema.md` (القسم 11) | `docs/TEST_CASES.md` (`TC-F54` إلى `TC-F56` و`TC-S44` إلى `TC-S46`)
+- **المطلوب:**
+  - إضافة `head_birth_date` إلى `BaseFamilyData`، وإنشاء الترحيل (وتحويله إلى `LF`) وتطبيقه على SQLite المحلية.
+  - إضافة الحقل بعد `الجنس` في `review.html`، والتحقق الخلفي في `services.py` (إجباري، تاريخ صالح، `<= اليوم`)، وحفظه في `UpdateRequest`.
+  - لوحة الأدمن: عرضه في نافذة المعاينة، وإضافته كحقل اختياري لنموذجَي الإضافة والتعديل (`parse_and_validate_admin_family` و`save_admin_family`)، وعرضه في نافذة مراجعة الطلب والـ Diff (`build_request_diff`)، ونسخه في `approve_update_request`.
+  - تحديث `seed_demo_data` بتواريخ ميلاد وهمية للأسر التجريبية.
+  - كتابة الاختبارات (حالات الفشل أولاً).
+- **معايير القبول:**
+  - نجاح `manage.py check` و`manage.py test` كاملاً على SQLite، ونجاح اختبارات `TC-F54` إلى `TC-F56` و`TC-S44` إلى `TC-S46`.
+  - لا تغيير على `import_excel`.
+
+---
+
+### TASK-30: [تعديل 4] تطبيق الترحيل على Neon ونشر التعديل على الإنتاج
+
+- **الحالة:** `TODO`
+- **الأولوية:** عالية | **الاعتماد:** `TASK-29`
+- **المواصفة المرجعية:** `database/schema.md` (القسم 11) | `docs/DEPLOYMENT.md` | `docs/TEST_CASES.md` (`TC-S47`)
+- **المطلوب:**
+  - **[المستخدم]** وضع رابط فرع Neon المطلوب في `.env` مؤقتاً.
+  - **[موافقة]** تشغيل `migrate` على فرع `dev` ثم على فرع `production`، **قبل** النشر، والتحقق من أن عدد الأسر لم يتغير.
+  - **[موافقة]** `git push` بعد عرض قائمة الملفات المرفوعة.
+  - **[المستخدم]** النشر على Production (`vercel deploy --prod`) بعد مراجعة الوكيل لقائمة الملفات المرفوعة.
+  - **[موافقة]** تنفيذ فحص `TC-S47`.
+  - إعادة `.env` المحلي إلى SQLite بعد الانتهاء.
+- **معايير القبول:**
+  - الحقل يعمل على الإنتاج دون فقدان أي بيانات، ونجاح `TC-S47`، والتوثيق في `docs/PROGRESS.md`.
