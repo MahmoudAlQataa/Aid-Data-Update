@@ -30,6 +30,9 @@
 | `ADMIN_USERNAME` | ✅ | ✅ | ✅ | اسم الأدمن الرئيسي (يتحكم في تبويب إدارة الحسابات). |
 | `ADMIN_PASSWORD` و`ADMIN_EMAIL` | ❌ | ❌ | ✅ | يستخدمهما `create_initial_admin` محلياً فقط. |
 | `DJANGO_ALLOWED_HOSTS` و`DJANGO_CSRF_TRUSTED_ORIGINS` | اختياري | اختياري | — | نطاقات `*.vercel.app` تُضاف تلقائياً من متغيرات Vercel النظامية. |
+| `ADMIN_CONTACT_PHONE` | ✅ | ✅ | اختياري | رقم جوال المسؤول في فوتر صفحتي المستفيد ورسالة القبول (تعديل 6). ليس سرياً لكنه لا يُكتب في المستودع العام. إذا كان فارغاً يُخفى سطر التواصل. |
+
+- أي تغيير في متغير بيئة على Vercel لا يصل للموقع إلا بعد **نشر جديد أو إعادة نشر** (القسم 5).
 
 - يجب أن يبقى خيار **Automatically expose System Environment Variables** مفعّلاً في Vercel، لأن `VERCEL_URL` و`VERCEL_BRANCH_URL` و`VERCEL_PROJECT_PRODUCTION_URL` تُضاف إلى `ALLOWED_HOSTS` و`CSRF_TRUSTED_ORIGINS`.
 - لتوليد مفتاح سري جديد محلياً (يُنسخ مباشرة إلى Vercel ولا يُحفظ في أي ملف):
@@ -107,6 +110,7 @@ vercel promote <older-production-deployment-url>
 
 على رابط الإنتاج `https://mushahara-aid.vercel.app`:
 - [ ] صفحة دخول المستفيد تفتح (RTL) وتحويل `http` إلى `https`.
+- [ ] صفحة الدخول تعرض الهيدر "إغاثية المشاهرة" وبطاقة التعليمات، والفوتر برقم المسؤول الصحيح (تعديل 6).
 - [ ] الدخول بأسرة حقيقية وحفظ طلب بحالة `قيد المراجعة`.
 - [ ] دخول لوحة الأدمن (`/dashboard/login/`) ومراجعة الطلب.
 - [ ] تحميل الملفات الثابتة (CSS).

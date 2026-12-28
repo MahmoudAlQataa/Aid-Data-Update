@@ -325,6 +325,8 @@
 - **المعاينة:** صفحتا الدخول والمراجعة محلياً على عرض الجوال (375px) وسطح المكتب ببيانات تجريبية ورقم وهمي.
 - **التحقق:** `manage.py check` (0 issues)، و`manage.py test` على SQLite (Ran 147 tests — OK).
 - **متبقٍّ على المستخدم:** إضافة `ADMIN_CONTACT_PHONE` إلى `.env` المحلي وإلى Vercel (Production وPreview)، والنشر بموافقته.
+- **توثيق لاحق:** المتغير في جدولي `docs/DEPLOYMENT.md` (القسم 2) و`docs/PRD.md` (7.2) وفي `README.md`، وبند فحص الهيدر والفوتر في قائمة فحص ما بعد النشر، وملاحظة "لا تغيير في القاعدة" في `database/schema.md` (القسم 11)، وملخص تعديل 5 المخطط في `README.md`.
+- **حالة النشر:** الكود غير منشور بعد. لا ترحيلات، فالنشر = إضافة المتغير على Vercel ثم `git push` (بموافقة) و`vercel deploy --prod` من طرفية المستخدم، ثم بند الفحص الجديد في `DEPLOYMENT.md`.
 - **Commit:** `feat(amendment-6): add beneficiary instructions, header, footer and admin contact (TASK-38)`
 
 ---

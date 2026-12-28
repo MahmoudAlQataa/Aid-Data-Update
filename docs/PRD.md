@@ -332,6 +332,7 @@
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | الأصول الموثوقة لـ CSRF (مفصولة بفواصل) | مثل `https://<project>.vercel.app` |
 | `DATABASE_URL` | رابط اتصال Postgres (Neon) | عند غيابه تُستخدم SQLite المحلية |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` / `ADMIN_EMAIL` | حساب الأدمن الرئيسي | موجودة مسبقاً |
+| `ADMIN_CONTACT_PHONE` | رقم المسؤول الظاهر للمستفيد | أُضيف في تعديل 6 (القسم 8)؛ اختياري، ويُخفى سطر التواصل إذا كان فارغاً |
 
 - عند `DEBUG=False`: تفعيل `SESSION_COOKIE_SECURE` و`CSRF_COOKIE_SECURE` و`SECURE_SSL_REDIRECT` و`SECURE_PROXY_SSL_HEADER` و HSTS، ويجب أن يمر `manage.py check --deploy` دون تحذيرات أمنية جوهرية.
 - `TIME_ZONE = "Asia/Gaza"` و`LANGUAGE_CODE = "ar"`.
