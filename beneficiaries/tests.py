@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta
 from io import StringIO
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
@@ -13,6 +14,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from .middleware import SESSION_EXPIRED_MESSAGE
 from .models import (
     Family,
     FamilyMember,
@@ -4070,3 +4072,131 @@ class BeneficiaryUiAmendmentTests(TestCase):
                 family=self.family, status=UpdateRequest.Status.PENDING
             ).exists()
         )
+
+
+class SessionIdleTimeoutTests(TestCase):
+    """TASK-31 (amendment 5, 5.1): session lifetime and no-store cache headers."""
+
+    def setUp(self):
+        self.family = Family.objects.create(
+            head_national_id="131000001",
+            head_full_name="سامي خالد منير يوسف",
+            head_gender=Gender.objects.get(code="male"),
+            marital_status=MaritalStatus.objects.get(code="married"),
+            mobile_1="0591310001",
+            family_size=2,
+            housing_status=HousingStatus.objects.get(code="tent"),
+        )
+        self.staff = get_user_model().objects.create_user(
+            username="timeout_admin", password="StrongPassword123!", is_staff=True
+        )
+        self.review_url = reverse("review")
+        self.dashboard_url = reverse("dashboard_home")
+
+    def _beneficiary_login(self):
+        return self.client.post(
+            reverse("login"),
+            {"national_id": "131000001", "mobile_last4": "0001"},
+        )
+
+    def _staff_login(self):
+        return self.client.post(
+            reverse("dashboard_login"),
+            {"username": "timeout_admin", "password": "StrongPassword123!"},
+        )
+
+    # --- Failure cases first ---
+
+    def test_tc_f57_beneficiary_idle_over_30_minutes_is_logged_out(self):
+        start = 1_000_000.0
+        with patch("beneficiaries.middleware.time.time", return_value=start):
+            self._beneficiary_login()
+            self.assertEqual(self.client.get(self.review_url).status_code, 200)
+        with patch("beneficiaries.middleware.time.time", return_value=start + 31 * 60):
+            res = self.client.get(self.review_url, follow=True)
+        self.assertRedirects(res, reverse("login"))
+        self.assertContains(res, SESSION_EXPIRED_MESSAGE)
+        self.assertNotIn(SESSION_FAMILY_KEY, self.client.session)
+        # The session stays ended afterwards.
+        with patch("beneficiaries.middleware.time.time", return_value=start + 32 * 60):
+            self.assertRedirects(self.client.get(self.review_url), reverse("login"))
+
+    def test_tc_f58_staff_idle_over_8_hours_is_logged_out(self):
+        start = 1_000_000.0
+        with patch("beneficiaries.middleware.time.time", return_value=start):
+            self._staff_login()
+            self.assertEqual(self.client.get(self.dashboard_url).status_code, 200)
+        with patch("beneficiaries.middleware.time.time", return_value=start + 8 * 3600 + 60):
+            res = self.client.get(reverse("dashboard_requests"))
+        self.assertEqual(res.status_code, 302)
+        self.assertTrue(res["Location"].startswith(reverse("dashboard_login")))
+        res = self.client.get(res["Location"])
+        self.assertContains(res, SESSION_EXPIRED_MESSAGE)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_staff_idle_under_8_hours_stays_signed_in(self):
+        start = 1_000_000.0
+        with patch("beneficiaries.middleware.time.time", return_value=start):
+            self._staff_login()
+            self.client.get(self.dashboard_url)
+        with patch("beneficiaries.middleware.time.time", return_value=start + 7 * 3600):
+            self.assertEqual(self.client.get(self.dashboard_url).status_code, 200)
+
+    def test_tc_f59_session_cookie_has_no_expiry(self):
+        res = self._beneficiary_login()
+        cookie = res.cookies[settings.SESSION_COOKIE_NAME]
+        self.assertEqual(cookie["expires"], "")
+        self.assertEqual(cookie["max-age"], "")
+
+        self.client = Client()
+        res = self._staff_login()
+        cookie = res.cookies[settings.SESSION_COOKIE_NAME]
+        self.assertEqual(cookie["expires"], "")
+        self.assertEqual(cookie["max-age"], "")
+
+    def test_tc_f60_review_and_dashboard_responses_are_no_store(self):
+        self._beneficiary_login()
+        res = self.client.get(self.review_url)
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("no-store", res["Cache-Control"])
+
+        self.client = Client()
+        self._staff_login()
+        res = self.client.get(self.dashboard_url)
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("no-store", res["Cache-Control"])
+        request = UpdateRequest.objects.create(
+            family=self.family,
+            head_full_name=self.family.head_full_name,
+            head_gender=self.family.head_gender,
+            marital_status=self.family.marital_status,
+            mobile_1=self.family.mobile_1,
+            family_size=self.family.family_size,
+            housing_status=self.family.housing_status,
+        )
+        res = self.client.get(
+            reverse("dashboard_request_detail", args=[request.id])
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res["Content-Type"], "application/json")
+        self.assertIn("no-store", res["Cache-Control"])
+        # Redirects to the login page after logout are not cached either.
+        self.assertIn("no-store", self.client.get(reverse("dashboard_logout"))["Cache-Control"])
+
+    def test_beneficiary_login_page_is_not_affected_by_no_store(self):
+        res = self.client.get(reverse("login"))
+        self.assertNotIn("no-store", res.get("Cache-Control", ""))
+
+    # --- Success cases ---
+
+    def test_tc_s48_activity_every_20_minutes_keeps_session_alive(self):
+        start = 1_000_000.0
+        with patch("beneficiaries.middleware.time.time", return_value=start):
+            self._beneficiary_login()
+        for step in range(1, 5):
+            with patch(
+                "beneficiaries.middleware.time.time", return_value=start + step * 20 * 60
+            ):
+                res = self.client.get(self.review_url)
+            self.assertEqual(res.status_code, 200)
+        self.assertEqual(self.client.session[SESSION_FAMILY_KEY], self.family.id)

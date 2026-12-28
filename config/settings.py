@@ -113,6 +113,7 @@ MIDDLEWARE = [
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
+    'beneficiaries.middleware.SessionIdleTimeoutMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
@@ -220,3 +221,10 @@ if DEBUG:
 LOGIN_LOCKOUT_MAX_FAILURES = 5  # consecutive failures for one identifier
 LOGIN_LOCKOUT_IP_MAX_FAILURES = 20  # failures from one IP within the lockout window
 LOGIN_LOCKOUT_MINUTES = 15
+
+
+# Session lifetime (docs/PRD.md amendment 5, 5.1): the session cookie ends when the browser
+# closes, and beneficiaries.middleware ends a session after this much inactivity.
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+BENEFICIARY_SESSION_IDLE_SECONDS = 30 * 60
+STAFF_SESSION_IDLE_SECONDS = 8 * 60 * 60

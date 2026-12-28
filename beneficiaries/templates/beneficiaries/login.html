@@ -59,6 +59,10 @@
         </ol>
     </div>
 
+    {% for message in messages %}
+    <div class="alert alert-error" role="alert">{{ message }}</div>
+    {% endfor %}
+
     {% if error_message %}
     <div class="alert alert-error" role="alert">{{ error_message }}</div>
     {% endif %}

@@ -54,6 +54,10 @@
     <h1>لوحة تحكم المسؤول</h1>
     <p class="subtitle">يرجى تسجيل الدخول بحساب الموظف/المسؤول للوصول إلى إدارة البيانات.</p>
 
+    {% for message in messages %}
+    <div class="alert alert-error" role="alert">{{ message }}</div>
+    {% endfor %}
+
     {% if error_message %}
     <div class="alert alert-error" role="alert">{{ error_message }}</div>
     {% endif %}
