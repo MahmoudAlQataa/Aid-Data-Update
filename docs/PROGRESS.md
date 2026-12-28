@@ -324,9 +324,8 @@
 - **الاختبارات:** فئة `BeneficiaryUiAmendmentTests` (5 اختبارات، حالات الفشل أولاً: `TC-F71` و`TC-F72` ثم `TC-S55` و`TC-S56`).
 - **المعاينة:** صفحتا الدخول والمراجعة محلياً على عرض الجوال (375px) وسطح المكتب ببيانات تجريبية ورقم وهمي.
 - **التحقق:** `manage.py check` (0 issues)، و`manage.py test` على SQLite (Ran 147 tests — OK).
-- **متبقٍّ على المستخدم:** إضافة `ADMIN_CONTACT_PHONE` إلى `.env` المحلي وإلى Vercel (Production وPreview)، والنشر بموافقته.
 - **توثيق لاحق:** المتغير في جدولي `docs/DEPLOYMENT.md` (القسم 2) و`docs/PRD.md` (7.2) وفي `README.md`، وبند فحص الهيدر والفوتر في قائمة فحص ما بعد النشر، وملاحظة "لا تغيير في القاعدة" في `database/schema.md` (القسم 11)، وملخص تعديل 5 المخطط في `README.md`.
-- **حالة النشر:** الكود غير منشور بعد. لا ترحيلات، فالنشر = إضافة المتغير على Vercel ثم `git push` (بموافقة) و`vercel deploy --prod` من طرفية المستخدم، ثم بند الفحص الجديد في `DEPLOYMENT.md`.
+- **النشر (2026-12-28):** أضاف المستخدم `ADMIN_CONTACT_PHONE` إلى Vercel (Production وPreview)، وشغّل `vercel deploy --prod` من طرفيته (لا ترحيلات). وأكّد أن الهيدر والتعليمات ورقم الجوال تظهر على الإنتاج. ثم `git push` بموافقته.
 - **Commit:** `feat(amendment-6): add beneficiary instructions, header, footer and admin contact (TASK-38)`
 
 ---
