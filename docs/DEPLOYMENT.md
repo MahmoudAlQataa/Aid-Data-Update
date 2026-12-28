@@ -118,11 +118,12 @@ vercel promote <older-production-deployment-url>
 
 - **متى:** أسبوعياً على الأقل، وقبل أي ترحيل أو استيراد على فرع `production`.
 - **أين:** مجلد `backups/` في جذر المشروع (مستثنى في `.gitignore` ولا يُرفع إلى Vercel)، ويُفضَّل نسخه أيضاً إلى وسيط خارجي آمن، لأن الملف يحتوي بيانات شخصية حقيقية.
-- **الإصدار:** يجب أن يكون إصدار `pg_dump`/`pg_restore` **مساوياً أو أحدث** من إصدار Postgres على Neon. تحقق بـ `pg_dump -V` مقابل `SELECT version();` على Neon. المثبّت حالياً على جهاز المستخدم PostgreSQL 17، بينما أظهر فرع `dev` الإصدار 18، فيلزم تثبيت أدوات العميل للإصدار 18 قبل أول نسخة.
-- **الأمر** (بالرابط المباشر، ويُفضَّل وضعه في متغير جلسة مؤقت حتى لا يُحفظ في سجل الأوامر):
+- **الإصدار:** يجب أن يكون إصدار `pg_dump`/`pg_restore` **مساوياً أو أحدث** من إصدار Postgres على Neon. تحقق بـ `pg_dump -V` مقابل `SELECT version();` على Neon. المثبّت على جهاز المستخدم (منذ 2026-12-28) أدوات سطر الأوامر لـ PostgreSQL **18.7** فقط (حزمة winget `PostgreSQL.PostgreSQL.18` دون خادم)، وخادم Neon 18.7.
+- **الرابط المباشر:** الروابط المستخدمة في `.env` وVercel مجمّعة (فيها `-pooler`). للحصول على الرابط المباشر لفرع `production`: من **Connect** في Neon اختر الفرع وألغِ تفعيل **Connection pooling**، أو احذف `-pooler` من اسم المضيف فقط.
+- **الأمر** (بالرابط المباشر في متغير جلسة مؤقت، بإدخال مخفي (`-MaskInput` يحتاج PowerShell 7) حتى لا يظهر على الشاشة ولا يُحفظ في سجل الأوامر):
 
 ```powershell
-$env:NEON_DIRECT_URL = Read-Host "Neon direct URL"
+$env:NEON_DIRECT_URL = Read-Host "Neon direct URL" -MaskInput
 ```
 
 ```powershell
@@ -131,6 +132,12 @@ pg_dump -Fc -v -d $env:NEON_DIRECT_URL -f "backups\aid_$(Get-Date -Format yyyyMM
 
 ```powershell
 Remove-Item Env:NEON_DIRECT_URL
+```
+
+- **التحقق من الملف** (يعرض البنية فقط دون البيانات): يجب أن يظهر `Dumped from database version: 18.x` و`Dumped by pg_dump version: 18.x` ومدخلات `TABLE DATA` لجداول `beneficiaries_*`:
+
+```powershell
+pg_restore --list "backups\<file>.dump" | Select-Object -First 12
 ```
 
 > **نافذة الاسترجاع الفوري في Neon:** في الخطة المجانية لا تتجاوز **6 ساعات** (History window). أي استرجاع لحالة أقدم يعتمد على ملفات `pg_dump`.
