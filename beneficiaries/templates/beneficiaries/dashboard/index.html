@@ -468,6 +468,7 @@
             ["رقم الهوية", family.head_national_id],
             ["الاسم", family.head_full_name],
             ["الجنس", family.head_gender_name],
+            ["تاريخ ميلاد رب الأسرة", family.head_birth_date || "-"],
             ["الحالة الاجتماعية", family.marital_status_name],
             ["الجوال 1", family.mobile_1],
             ["الجوال 2", family.mobile_2 || "-"],
@@ -596,6 +597,7 @@
         document.getElementById("edit-head-national-id").value = family.head_national_id || "";
         document.getElementById("edit-head-full-name").value = family.head_full_name || "";
         document.getElementById("edit-head-gender").value = family.head_gender_id || "";
+        document.getElementById("edit-head-birth-date").value = family.head_birth_date || "";
         document.getElementById("edit-marital-status").value = family.marital_status_id || "";
         document.getElementById("edit-mobile-1").value = family.mobile_1 || "";
         document.getElementById("edit-mobile-2").value = family.mobile_2 || "";

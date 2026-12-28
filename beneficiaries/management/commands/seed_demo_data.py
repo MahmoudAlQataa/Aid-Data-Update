@@ -64,6 +64,7 @@ class Command(BaseCommand):
                 "defaults": {
                     "head_full_name": "أحمد محمد حسن خليل",
                     "head_gender": male,
+                    "head_birth_date": date(1985, 3, 12),
                     "marital_status": married,
                     "mobile_1": "0591000001",
                     "mobile_2": "0561000001",
@@ -115,6 +116,7 @@ class Command(BaseCommand):
                 "defaults": {
                     "head_full_name": "سعاد إبراهيم سالم يوسف",
                     "head_gender": female,
+                    "head_birth_date": date(1990, 7, 25),
                     "marital_status": widowed,
                     "mobile_1": "0591000002",
                     "mobile_2": None,
@@ -155,6 +157,7 @@ class Command(BaseCommand):
                 "defaults": {
                     "head_full_name": "سامي عبد الله رزق حمد",
                     "head_gender": male,
+                    "head_birth_date": date(1998, 1, 5),
                     "marital_status": single,
                     "mobile_1": "0591000003",
                     "mobile_2": None,
@@ -180,6 +183,7 @@ class Command(BaseCommand):
                 "defaults": {
                     "head_full_name": "هدى كمال فؤاد صالح",
                     "head_gender": female,
+                    "head_birth_date": date(1979, 11, 30),
                     "marital_status": divorced,
                     "mobile_1": "0591000004",
                     "mobile_2": "0592000004",
@@ -209,6 +213,7 @@ class Command(BaseCommand):
                     "fields": {
                         "head_full_name": "هدى كمال فؤاد صالح",
                         "head_gender": female,
+                        "head_birth_date": date(1979, 11, 30),
                         "marital_status": divorced,
                         "mobile_1": "0591000004",
                         "mobile_2": "0592000004",
@@ -238,6 +243,7 @@ class Command(BaseCommand):
                 "defaults": {
                     "head_full_name": "ماجد مصطفى رشيد داود",
                     "head_gender": male,
+                    "head_birth_date": date(1988, 5, 18),
                     "marital_status": married,
                     "mobile_1": "0591000005",
                     "mobile_2": None,
@@ -266,6 +272,7 @@ class Command(BaseCommand):
                     "fields": {
                         "head_full_name": "ماجد مصطفى رشيد داود",
                         "head_gender": male,
+                        "head_birth_date": date(1988, 6, 18),
                         "marital_status": married,
                         "mobile_1": "0591000005",
                         "mobile_2": None,

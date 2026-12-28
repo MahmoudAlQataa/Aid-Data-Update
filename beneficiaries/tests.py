@@ -546,6 +546,7 @@ class ReviewSubmitTests(TestCase):
         data = {
             "head_full_name": "أحمد محمد حسن خليل",
             "head_gender": str(self.gender_male.id),
+            "head_birth_date": "1980-01-01",
             "marital_status": str(self.marital_married.id),
             "mobile_1": "0591000001",
             "mobile_2": "",
@@ -1903,6 +1904,7 @@ class RequestProcessingServicesAndReviewRejectionTests(TestCase):
             {
                 "head_full_name": "خالد سمير حسن بعد التصحيح",
                 "head_gender": str(self.gender_male.id),
+                "head_birth_date": "1980-01-01",
                 "marital_status": str(self.marital_married.id),
                 "mobile_1": "0595200001",
                 "mobile_2": "",
@@ -2825,6 +2827,7 @@ class ReviewAmendmentsTests(TestCase):
         data = {
             "head_full_name": "سامي خالد يوسف نصر",
             "head_gender": str(self.gender_male.id),
+            "head_birth_date": "1980-01-01",
             "marital_status": str(self.marital_married.id),
             "mobile_1": "0591900001",
             "mobile_2": "",
@@ -3181,6 +3184,7 @@ class AmendmentsEndToEndTests(TestCase):
             {
                 "head_full_name": "مازن فؤاد سليم داود",
                 "head_gender": str(self.gender_male.id),
+                "head_birth_date": "1980-01-01",
                 "marital_status": str(self.marital_married.id),
                 "mobile_1": "0592100001",
                 "mobile_2": "",
@@ -3706,3 +3710,197 @@ class ImportExcelCommandTests(TestCase):
         self.assertIn("الشيت: الاساسي | الصف: 2 | رب الأسرة 111111111 مسجل في شيت «الشهداء» الصف 2", log)
         self.assertIn("الشيت: الايتام | الصف: 2 | الأسرة 111111111 مستبعدة كاملة", log)
         self.assertIn("الشيت: الشهداء | الصف: 2 | الأسرة 111111111 مستبعدة كاملة", log)
+
+
+class HeadBirthDateAmendmentTests(TestCase):
+    """TASK-29 (amendment 4): head-of-family birth date (failure cases first)."""
+
+    def setUp(self):
+        self.gender_male = Gender.objects.get(code="male")
+        self.marital_married = MaritalStatus.objects.get(code="married")
+        self.housing_tent = HousingStatus.objects.get(code="tent")
+        self.family = Family.objects.create(
+            head_national_id="129000001",
+            head_full_name="وسيم نادر فهد سالم",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0591290001",
+            family_size=3,
+            housing_status=self.housing_tent,
+            spouse_national_id="229000001",
+            spouse_full_name="هبة وسيم",
+        )
+        self.review_url = reverse("review")
+        self.staff_user = get_user_model().objects.create_user(
+            username="birth_date_admin", password="StrongPassword123!", is_staff=True
+        )
+
+    def _login_beneficiary(self):
+        session = self.client.session
+        session[SESSION_FAMILY_KEY] = self.family.id
+        session.save()
+
+    def _review_payload(self, **overrides):
+        data = {
+            "head_full_name": "وسيم نادر فهد سالم",
+            "head_gender": str(self.gender_male.id),
+            "head_birth_date": "1984-09-14",
+            "marital_status": str(self.marital_married.id),
+            "mobile_1": "0591290001",
+            "mobile_2": "",
+            "family_size": "3",
+            "male_children_count": "1",
+            "female_children_count": "0",
+            "housing_status": str(self.housing_tent.id),
+            "spouse_national_id": "229000001",
+            "spouse_full_name": "هبة وسيم",
+            "member_count": "0",
+        }
+        data.update(overrides)
+        return data
+
+    def _admin_payload(self, **overrides):
+        data = {
+            "head_national_id": "129000002",
+            "mobile_1": "0591290002",
+        }
+        data.update(overrides)
+        return data
+
+    # --- Failure cases first ---
+
+    def test_tc_f54_review_rejects_empty_head_birth_date(self):
+        self._login_beneficiary()
+        res = self.client.post(self.review_url, self._review_payload(head_birth_date=""))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "حقل تاريخ ميلاد رب الأسرة إجباري.")
+        self.assertFalse(UpdateRequest.objects.filter(family=self.family).exists())
+
+    def test_tc_f54_empty_birth_date_does_not_update_existing_request(self):
+        self._login_beneficiary()
+        self.client.post(self.review_url, self._review_payload())
+        res = self.client.post(
+            self.review_url,
+            self._review_payload(head_birth_date="", head_full_name="اسم جديد لا يحفظ"),
+        )
+        self.assertEqual(res.status_code, 200)
+        req = UpdateRequest.objects.get(family=self.family)
+        self.assertEqual(req.head_full_name, "وسيم نادر فهد سالم")
+        self.assertEqual(req.head_birth_date, date(1984, 9, 14))
+
+    def test_tc_f55_review_rejects_future_head_birth_date(self):
+        self._login_beneficiary()
+        future = (date.today() + timedelta(days=1)).isoformat()
+        res = self.client.post(self.review_url, self._review_payload(head_birth_date=future))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "تاريخ ميلاد رب الأسرة:")
+        self.assertFalse(UpdateRequest.objects.filter(family=self.family).exists())
+
+    def test_tc_f55_admin_create_and_update_reject_future_head_birth_date(self):
+        self.client.force_login(self.staff_user)
+        future = (date.today() + timedelta(days=1)).isoformat()
+        res_create = self.client.post(
+            reverse("dashboard_family_create"), self._admin_payload(head_birth_date=future)
+        )
+        self.assertFalse(res_create.json()["ok"])
+        self.assertIn("تاريخ ميلاد رب الأسرة", " ".join(res_create.json()["errors"]))
+        self.assertFalse(Family.objects.filter(head_national_id="129000002").exists())
+
+        res_update = self.client.post(
+            reverse("dashboard_family_update", kwargs={"family_id": self.family.id}),
+            self._admin_payload(
+                head_national_id=self.family.head_national_id,
+                mobile_1=self.family.mobile_1,
+                head_birth_date=future,
+            ),
+        )
+        self.assertFalse(res_update.json()["ok"])
+        self.family.refresh_from_db()
+        self.assertIsNone(self.family.head_birth_date)
+
+    def test_tc_f56_review_rejects_invalid_head_birth_date(self):
+        self._login_beneficiary()
+        for bad_value in ["not-a-date", "2020-13-40", "14/09/1984"]:
+            res = self.client.post(
+                self.review_url, self._review_payload(head_birth_date=bad_value)
+            )
+            self.assertEqual(res.status_code, 200)
+            self.assertContains(res, "صيغة تاريخ ميلاد رب الأسرة غير صالحة.")
+        self.assertFalse(UpdateRequest.objects.filter(family=self.family).exists())
+
+    # --- Success cases ---
+
+    def test_tc_s44_review_saves_birth_date_to_request_only(self):
+        self._login_beneficiary()
+        res = self.client.post(
+            self.review_url, self._review_payload(head_birth_date=date.today().isoformat())
+        )
+        self.assertRedirects(res, self.review_url)
+        req = UpdateRequest.objects.get(family=self.family)
+        self.assertEqual(req.head_birth_date, date.today())
+        self.family.refresh_from_db()
+        self.assertIsNone(self.family.head_birth_date)
+
+        get_res = self.client.get(self.review_url)
+        self.assertContains(get_res, 'id="head_birth_date"')
+        self.assertContains(get_res, f'value="{date.today().isoformat()}"')
+
+    def test_tc_s45_request_diff_shows_birth_date_and_approve_copies_it(self):
+        self._login_beneficiary()
+        self.client.post(self.review_url, self._review_payload())
+        req = UpdateRequest.objects.get(family=self.family)
+
+        self.client.force_login(self.staff_user)
+        detail = self.client.get(
+            reverse("dashboard_request_detail", kwargs={"request_id": req.id})
+        ).json()["request"]
+        self.assertEqual(detail["head_birth_date"], "1984-09-14")
+        change = detail["diff"]["family_changes"]["head_birth_date"]
+        self.assertEqual(change["old_display"], "-")
+        self.assertEqual(change["new_display"], "1984-09-14")
+
+        res = self.client.post(
+            reverse("dashboard_request_approve", kwargs={"request_id": req.id})
+        )
+        self.assertTrue(res.json()["ok"])
+        self.family.refresh_from_db()
+        self.assertEqual(self.family.head_birth_date, date(1984, 9, 14))
+
+    def test_tc_s45_unchanged_birth_date_not_in_diff(self):
+        self.family.head_birth_date = date(1984, 9, 14)
+        self.family.save()
+        self._login_beneficiary()
+        self.client.post(self.review_url, self._review_payload())
+        req = UpdateRequest.objects.get(family=self.family)
+        diff = build_request_diff(self.family, req)
+        self.assertNotIn("head_birth_date", diff["family_changes"])
+
+    def test_tc_s46_admin_create_and_update_with_optional_birth_date(self):
+        self.client.force_login(self.staff_user)
+        res_empty = self.client.post(
+            reverse("dashboard_family_create"), self._admin_payload(head_birth_date="")
+        )
+        self.assertTrue(res_empty.json()["ok"])
+        created = Family.objects.get(head_national_id="129000002")
+        self.assertIsNone(created.head_birth_date)
+        detail_url = reverse("dashboard_family_detail", kwargs={"family_id": created.id})
+        self.assertEqual(self.client.get(detail_url).json()["family"]["head_birth_date"], "")
+
+        res_filled = self.client.post(
+            reverse("dashboard_family_update", kwargs={"family_id": created.id}),
+            self._admin_payload(head_birth_date="1975-02-20"),
+        )
+        self.assertTrue(res_filled.json()["ok"])
+        created.refresh_from_db()
+        self.assertEqual(created.head_birth_date, date(1975, 2, 20))
+        self.assertEqual(
+            self.client.get(detail_url).json()["family"]["head_birth_date"], "1975-02-20"
+        )
+
+        res_cleared = self.client.post(
+            reverse("dashboard_family_update", kwargs={"family_id": created.id}),
+            self._admin_payload(head_birth_date=""),
+        )
+        self.assertTrue(res_cleared.json()["ok"])
+        created.refresh_from_db()
+        self.assertIsNone(created.head_birth_date)

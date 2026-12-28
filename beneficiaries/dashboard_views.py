@@ -365,6 +365,7 @@ def _serialize_family_detail(family):
         "head_full_name": family.head_full_name or "",
         "head_gender_id": family.head_gender_id,
         "head_gender_name": _name_or_empty(family.head_gender),
+        "head_birth_date": family.head_birth_date.isoformat() if family.head_birth_date else "",
         "marital_status_id": family.marital_status_id,
         "marital_status_code": _code_or_empty(family.marital_status),
         "marital_status_name": _name_or_empty(family.marital_status),
@@ -498,6 +499,11 @@ def _serialize_request_detail(update_request):
         "head_national_id": update_request.family.head_national_id,
         "head_full_name": update_request.head_full_name or "",
         "head_gender_name": _name_or_empty(update_request.head_gender),
+        "head_birth_date": (
+            update_request.head_birth_date.isoformat()
+            if update_request.head_birth_date
+            else ""
+        ),
         "marital_status_code": _code_or_empty(update_request.marital_status),
         "marital_status_name": _name_or_empty(update_request.marital_status),
         "mobile_1": update_request.mobile_1,

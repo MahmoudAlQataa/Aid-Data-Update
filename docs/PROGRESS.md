@@ -9,7 +9,8 @@
 - **المرحلة الحالية:** اكتملت مهام المرحلة الأولى (`TASK-01` إلى `TASK-06`) ومهام المرحلة الثانية بكامل محاورها الثلاثة: المحور الأول (`TASK-07` إلى `TASK-10`)، والمحور الثاني (`TASK-11` إلى `TASK-14`)، والمحور الثالث (`TASK-15` إلى `TASK-17`) بنجاح.
 - **التعديلات ما قبل المرحلة الثالثة (`TASK-18` إلى `TASK-21`):** منجزة (Ran 104 tests — OK).
 - **نطاق التركيز الحالي:** **المرحلة الثالثة (Phase 3)** — تم توثيق متطلباتها في `docs/PRD.md` (القسم 7) و`database/schema.md` (القسم 10) و`docs/TEST_CASES.md` (القسم 7)، وتقسيمها إلى المهام `TASK-22` إلى `TASK-28` في `docs/TASKS.md`.
-- **المهمة التالية:** لا توجد. اكتملت مهام المرحلة الثالثة (`TASK-22` إلى `TASK-28`): النظام منشور على `https://mushahara-aid.vercel.app` متصلاً بفرع Neon `production` بالبيانات الحقيقية (958 أسرة)، وإجراءات التشغيل في `docs/DEPLOYMENT.md`.
+- **تعديلات ما بعد المرحلة الثالثة:** `TASK-29` (حقل `تاريخ ميلاد رب الأسرة` محلياً) منجزة. **المهمة التالية:** `TASK-30` (تطبيق الترحيل `0008_head_birth_date` على Neon قبل نشر الكود).
+- **حالة الإنتاج قبل `TASK-30`:** اكتملت مهام المرحلة الثالثة (`TASK-22` إلى `TASK-28`): النظام منشور على `https://mushahara-aid.vercel.app` متصلاً بفرع Neon `production` بالبيانات الحقيقية (958 أسرة)، وإجراءات التشغيل في `docs/DEPLOYMENT.md`.
 
 ### ملخص التسليم للمحادثة الجديدة (Phase 3 Handoff — محدّث 2026-12-27 لبدء `TASK-28`)
 
@@ -285,6 +286,18 @@
 - **إعادة البيئة المحلية:** عُلِّق سطر `DATABASE_URL` في `.env` (SQLite).
 - **التحقق المحلي:** `manage.py check` (0 issues)، و`manage.py test` على SQLite (Ran 133 tests — OK).
 - **Commit:** `docs(deploy): add DEPLOYMENT.md and close TASK-28 after the production deploy`
+
+### [TASK-29] — [تعديل 4] حقل `تاريخ ميلاد رب الأسرة` (محلياً)
+
+- **التاريخ:** 2026-12-27
+- **النموذج والترحيل:** إضافة `head_birth_date` (`DateField(null=True, blank=True)`) إلى `BaseFamilyData`، والترحيل `0008_head_birth_date` (يضيف العمود إلى `Family` و`UpdateRequest` فقط، وحُوِّل إلى `LF`)، وطُبِّق على SQLite المحلية.
+- **واجهة المستفيد:** الحقل بعد `الجنس` في `review.html` (`type="date"`، إجباري). والتحقق الخلفي في `_parse_and_validate_family_base` عبر `_parse_date` (إجباري في `/review/`، تاريخ صالح، `<= اليوم`)، ويُحفظ في `UpdateRequest` ويُسترجع عند إعادة فتح الصفحة.
+- **لوحة الأدمن:** يظهر في نافذة المعاينة (أو `-`)، وحقل اختياري في نموذج الإضافة/التعديل (لا يُقبل تاريخ في المستقبل)، ويظهر في نافذة مراجعة الطلب. وأُضيف إلى `FAMILY_DIFF_FIELDS` فيظهر في الـ Diff ويُنسخ إلى `Family` عند القبول. ولم يُضف إلى جدول الأسر الرئيسي.
+- **البيانات التجريبية:** تواريخ ميلاد وهمية للأسر التجريبية في `seed_demo_data` (وتاريخ مختلف في أحد الطلبات لإظهار الفرق في الـ Diff).
+- **الاختبارات:** فئة `HeadBirthDateAmendmentTests` (9 اختبارات، حالات الفشل أولاً: `TC-F54` إلى `TC-F56` ثم `TC-S44` إلى `TC-S46`). وأُضيف `head_birth_date` إلى طلبات `/review/` في الاختبارات السابقة لأن الحقل صار إجبارياً.
+- **لم يتغير:** `import_excel`.
+- **التحقق:** `manage.py check` (0 issues)، و`manage.py test` على SQLite (Ran 142 tests — OK).
+- **Commit:** `feat(amendment-4): add the head-of-family birth date field (TASK-29)`
 
 ---
 

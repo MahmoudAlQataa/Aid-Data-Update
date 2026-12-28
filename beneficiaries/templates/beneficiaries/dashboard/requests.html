@@ -446,6 +446,7 @@ document.addEventListener("DOMContentLoaded", function () {
             ["رقم الهوية", req.head_national_id, null],
             ["الاسم رباعي", req.head_full_name, fChanges.head_full_name],
             ["الجنس", req.head_gender_name, fChanges.head_gender],
+            ["تاريخ ميلاد رب الأسرة", req.head_birth_date || "-", fChanges.head_birth_date],
             ["الحالة الاجتماعية", req.marital_status_name, fChanges.marital_status],
             ["الجوال 1", req.mobile_1, fChanges.mobile_1],
             ["الجوال 2", req.mobile_2 || "-", fChanges.mobile_2],

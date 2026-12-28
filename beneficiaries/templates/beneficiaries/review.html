@@ -181,6 +181,10 @@
                     </select>
                 </div>
                 <div>
+                    <label for="head_birth_date">تاريخ ميلاد رب الأسرة *</label>
+                    <input type="date" id="head_birth_date" name="head_birth_date" value="{{ source.head_birth_date|date:'Y-m-d' }}" required {% if is_readonly %}disabled{% endif %}>
+                </div>
+                <div>
                     <label for="marital_status">الحالة الاجتماعية *</label>
                     <select id="marital_status" name="marital_status" required {% if is_readonly %}disabled{% endif %}>
                         <option value="">-- اختر الحالة الاجتماعية --</option>

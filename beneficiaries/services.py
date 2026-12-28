@@ -219,6 +219,12 @@ def _parse_and_validate_family_base(
     head_gender = _parse_active_lookup(
         Gender, post_data.get("head_gender"), "الجنس", required=strict, errors=errors
     )
+    head_birth_date = _parse_date(
+        post_data.get("head_birth_date"),
+        "تاريخ ميلاد رب الأسرة",
+        errors,
+        required=strict,
+    )
     marital_status = _parse_active_lookup(
         MaritalStatus,
         post_data.get("marital_status"),
@@ -375,6 +381,7 @@ def _parse_and_validate_family_base(
     cleaned_data = {
         "head_full_name": head_full_name,
         "head_gender": head_gender,
+        "head_birth_date": head_birth_date,
         "marital_status": marital_status,
         "mobile_1": mobile_1,
         "mobile_2": mobile_2,
@@ -509,6 +516,7 @@ def parse_and_validate_review_submission(post_data, family):
         head_national_id=family.head_national_id,
         head_full_name=cleaned_data["head_full_name"],
         head_gender_id=head_gender.id if head_gender else None,
+        head_birth_date=cleaned_data["head_birth_date"],
         marital_status_id=marital_status.id if marital_status else None,
         mobile_1=cleaned_data["mobile_1"],
         mobile_2=cleaned_data["mobile_2"],
@@ -574,6 +582,7 @@ def save_update_request(family, cleaned_data):
 FAMILY_DIFF_FIELDS = [
     ("head_full_name", "اسم رب الأسرة رباعي", "text"),
     ("head_gender", "الجنس", "fk"),
+    ("head_birth_date", "تاريخ ميلاد رب الأسرة", "date"),
     ("marital_status", "الحالة الاجتماعية", "fk"),
     ("mobile_1", "رقم الجوال 1", "text"),
     ("mobile_2", "رقم الجوال 2", "text"),

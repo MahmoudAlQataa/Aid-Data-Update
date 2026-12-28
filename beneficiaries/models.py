@@ -65,6 +65,7 @@ class BaseFamilyData(models.Model):
     head_gender = models.ForeignKey(
         Gender, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
     )
+    head_birth_date = models.DateField(null=True, blank=True)
     marital_status = models.ForeignKey(
         MaritalStatus, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
     )
