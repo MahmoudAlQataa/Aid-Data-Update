@@ -3904,3 +3904,169 @@ class HeadBirthDateAmendmentTests(TestCase):
         self.assertTrue(res_cleared.json()["ok"])
         created.refresh_from_db()
         self.assertIsNone(created.head_birth_date)
+
+
+TEST_CONTACT_PHONE = "0590000000"
+
+
+class BeneficiaryUiAmendmentTests(TestCase):
+    """TASK-38 (amendment 6): beneficiary instructions, header, footer and contact phone."""
+
+    ORG_NAME = "إغاثية المشاهرة"
+    MULTI_WIFE_LOGIN_TEXT = "إذا كان الزوج متزوجاً بأكثر من زوجة"
+
+    def setUp(self):
+        self.gender_male = Gender.objects.get(code="male")
+        self.marital_married = MaritalStatus.objects.get(code="married")
+        self.housing_tent = HousingStatus.objects.get(code="tent")
+        self.family = Family.objects.create(
+            head_national_id="138000001",
+            head_full_name="سامر عادل منير خالد",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0591380001",
+            family_size=3,
+            housing_status=self.housing_tent,
+            spouse_national_id="238000001",
+            spouse_full_name="رنا سامر",
+        )
+        self.login_url = reverse("login")
+        self.review_url = reverse("review")
+
+    def _login_beneficiary(self):
+        session = self.client.session
+        session[SESSION_FAMILY_KEY] = self.family.id
+        session.save()
+
+    def _set_request_status(self, status):
+        UpdateRequest.objects.create(
+            family=self.family,
+            head_full_name=self.family.head_full_name,
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1=self.family.mobile_1,
+            family_size=self.family.family_size,
+            housing_status=self.housing_tent,
+            status=status,
+        )
+
+    @staticmethod
+    def _instructions_open(html):
+        start = html.index('id="review-instructions"')
+        return " open>" in html[start:html.index(">", start) + 1]
+
+    # --- Failure cases first ---
+
+    @override_settings(ADMIN_CONTACT_PHONE="")
+    def test_tc_f71_empty_contact_phone_hides_contact_line(self):
+        res = self.client.get(self.login_url)
+        self.assertEqual(res.status_code, 200)
+        self.assertNotContains(res, 'id="admin-contact"')
+        self.assertNotContains(res, 'id="site-footer"')
+        self.assertNotContains(res, "على الرقم الموجود أسفل الصفحة")
+
+        self._set_request_status(UpdateRequest.Status.APPROVED)
+        self._login_beneficiary()
+        res = self.client.get(self.review_url)
+        self.assertEqual(res.status_code, 200)
+        self.assertNotContains(res, 'id="admin-contact"')
+        self.assertContains(res, 'id="approved-banner"')
+        self.assertNotContains(res, 'class="contact-phone"')
+
+    @override_settings(ADMIN_CONTACT_PHONE=TEST_CONTACT_PHONE)
+    def test_tc_f72_dashboard_pages_have_no_beneficiary_header_or_footer(self):
+        res = self.client.get(reverse("dashboard_login"))
+        self.assertEqual(res.status_code, 200)
+        self.assertNotContains(res, 'id="site-header"')
+        self.assertNotContains(res, 'id="site-footer"')
+        self.assertNotContains(res, TEST_CONTACT_PHONE)
+
+        staff = get_user_model().objects.create_user(
+            username="ui_admin", password="StrongPassword123!", is_staff=True
+        )
+        self.client.force_login(staff)
+        res = self.client.get(reverse("dashboard_home"))
+        self.assertEqual(res.status_code, 200)
+        self.assertNotContains(res, 'id="site-header"')
+        self.assertNotContains(res, 'id="site-footer"')
+        self.assertNotContains(res, TEST_CONTACT_PHONE)
+
+    # --- Success cases ---
+
+    @override_settings(ADMIN_CONTACT_PHONE=TEST_CONTACT_PHONE)
+    def test_tc_s55_login_page_shows_header_instructions_and_phone(self):
+        res = self.client.get(self.login_url)
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'id="site-header"')
+        self.assertContains(res, self.ORG_NAME)
+        self.assertContains(res, 'id="login-instructions"')
+        self.assertContains(res, self.MULTI_WIFE_LOGIN_TEXT)
+        self.assertContains(res, "على الرقم الموجود أسفل الصفحة")
+        self.assertContains(res, 'id="admin-contact"')
+        self.assertContains(res, TEST_CONTACT_PHONE)
+
+    @override_settings(ADMIN_CONTACT_PHONE=TEST_CONTACT_PHONE)
+    def test_tc_s56_review_page_shows_instructions_hints_and_phone_in_all_states(self):
+        self._login_beneficiary()
+        # None: the summary is not rendered (approved requests are read-only).
+        expected_open = {
+            "not_submitted": True,
+            UpdateRequest.Status.PENDING: False,
+            UpdateRequest.Status.APPROVED: None,
+            UpdateRequest.Status.REJECTED: True,
+        }
+        for status, should_be_open in expected_open.items():
+            with self.subTest(status=status):
+                UpdateRequest.objects.filter(family=self.family).delete()
+                if status != "not_submitted":
+                    self._set_request_status(status)
+                res = self.client.get(self.review_url)
+                self.assertEqual(res.status_code, 200)
+                html = res.content.decode()
+                self.assertIn(self.ORG_NAME, html)
+                for element_id in (
+                    "spouse-hint",
+                    "members-hint",
+                    "mobile-1-hint",
+                    "admin-contact",
+                ):
+                    self.assertIn(f'id="{element_id}"', html)
+                self.assertIn(TEST_CONTACT_PHONE, html)
+                if should_be_open is None:
+                    self.assertNotIn('id="review-instructions"', html)
+                else:
+                    self.assertEqual(self._instructions_open(html), should_be_open)
+                if status == UpdateRequest.Status.APPROVED:
+                    banner_start = html.index('id="approved-banner"')
+                    banner = html[banner_start:html.index("</div>", banner_start)]
+                    self.assertIn(TEST_CONTACT_PHONE, banner)
+                else:
+                    self.assertNotIn('id="approved-banner"', html)
+
+    @override_settings(ADMIN_CONTACT_PHONE=TEST_CONTACT_PHONE)
+    def test_tc_s56_review_save_still_works(self):
+        self._login_beneficiary()
+        res = self.client.post(
+            self.review_url,
+            {
+                "head_full_name": "سامر عادل منير خالد",
+                "head_gender": str(self.gender_male.id),
+                "head_birth_date": "1985-03-02",
+                "marital_status": str(self.marital_married.id),
+                "mobile_1": "0591380001",
+                "mobile_2": "",
+                "family_size": "3",
+                "male_children_count": "1",
+                "female_children_count": "0",
+                "housing_status": str(self.housing_tent.id),
+                "spouse_national_id": "238000001",
+                "spouse_full_name": "رنا سامر",
+                "member_count": "0",
+            },
+        )
+        self.assertRedirects(res, self.review_url)
+        self.assertTrue(
+            UpdateRequest.objects.filter(
+                family=self.family, status=UpdateRequest.Status.PENDING
+            ).exists()
+        )

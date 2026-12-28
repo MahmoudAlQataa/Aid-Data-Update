@@ -124,11 +124,71 @@
         .hidden {
             display: none !important;
         }
+        /* Beneficiary pages: header, footer, instructions and hints (amendment 6) */
+        .site-header {
+            max-width: 900px;
+            margin: 0 auto 1.25rem;
+            padding-bottom: 0.85rem;
+            border-bottom: 3px solid var(--primary);
+            text-align: center;
+        }
+        .site-header .org-name {
+            margin: 0;
+            font-size: 1.6rem;
+            font-weight: 800;
+            color: var(--primary);
+        }
+        .site-header .system-name {
+            margin: 0.1rem 0 0;
+            font-size: 0.95rem;
+            color: var(--muted);
+        }
+        .site-footer {
+            max-width: 900px;
+            margin: 1.5rem auto 0;
+            padding-top: 1rem;
+            border-top: 1px solid var(--border);
+            text-align: center;
+            font-size: 0.92rem;
+            color: var(--muted);
+        }
+        .site-footer p {
+            margin: 0;
+        }
+        .contact-phone {
+            font-weight: 700;
+            color: var(--text);
+            unicode-bidi: isolate;
+        }
+        .instructions ol {
+            margin: 0.4rem 0 0;
+            padding-right: 1.25rem;
+        }
+        .instructions li {
+            margin-bottom: 0.2rem;
+        }
+        details.instructions summary {
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .hint {
+            margin: 0 0 1rem;
+            font-size: 0.88rem;
+            color: var(--muted);
+        }
+        .field-hint {
+            display: block;
+            margin-top: 0.3rem;
+            font-size: 0.82rem;
+            color: var(--muted);
+        }
     </style>
     {% block extra_head %}{% endblock %}
 </head>
 <body>
+    {% block site_header %}{% endblock %}
     {% block content %}{% endblock %}
+    {% block site_footer %}{% endblock %}
     {% block extra_js %}{% endblock %}
 </body>
 </html>

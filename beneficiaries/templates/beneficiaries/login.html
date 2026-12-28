@@ -6,24 +6,27 @@
 <style>
     body {
         display: flex;
-        justify-content: center;
+        flex-direction: column;
         align-items: center;
         min-height: 100vh;
     }
+    .site-header,
+    .site-footer {
+        width: 100%;
+        max-width: 460px;
+    }
+    .site-footer {
+        margin-top: auto;
+    }
     .login-card {
         width: 100%;
-        max-width: 420px;
+        max-width: 460px;
         padding: 2rem;
     }
     h1 {
         font-size: 1.35rem;
-        margin: 0 0 0.5rem;
+        margin: 0 0 1rem;
         color: #1f2937;
-    }
-    p.subtitle {
-        margin: 0 0 1.5rem;
-        color: var(--muted);
-        font-size: 0.95rem;
     }
     .form-group {
         margin-bottom: 1rem;
@@ -40,10 +43,21 @@
 </style>
 {% endblock %}
 
+{% block site_header %}{% include "beneficiaries/_public_header.html" %}{% endblock %}
+
 {% block content %}
 <main class="card login-card">
-    <h1>تحديث بيانات كشف الإغاثة</h1>
-    <p class="subtitle">يرجى إدخال رقم هوية رب الأسرة وآخر 4 أرقام من رقم الجوال الأساسي.</p>
+    <h1>تسجيل الدخول</h1>
+
+    <div class="alert alert-info instructions" id="login-instructions">
+        <strong>قبل الدخول:</strong>
+        <ol>
+            <li>اكتب رقم هوية <strong>ربّ/ربّة الأسرة</strong> (9 أرقام).</li>
+            <li>اكتب <strong>آخر 4 أرقام</strong> من رقم الجوال المسجّل عندنا.</li>
+            <li><strong>إذا كان الزوج متزوجاً بأكثر من زوجة:</strong> كل زوجة تدخل برقم هويتها هي، لأن كل زوجة أسرة مستقلة.</li>
+            <li>إذا لم تستطع الدخول، تواصل مع المسؤول{% if admin_contact_phone %} على الرقم الموجود أسفل الصفحة{% endif %}.</li>
+        </ol>
+    </div>
 
     {% if error_message %}
     <div class="alert alert-error" role="alert">{{ error_message }}</div>
@@ -52,7 +66,7 @@
     <form method="post" action="">
         {% csrf_token %}
         <div class="form-group">
-            <label for="national_id">رقم هوية رب الأسرة (9 أرقام)</label>
+            <label for="national_id">رقم هوية رب/ربة الأسرة (9 أرقام)</label>
             <input
                 class="login-input"
                 type="text"
@@ -84,3 +98,5 @@
     </form>
 </main>
 {% endblock %}
+
+{% block site_footer %}{% include "beneficiaries/_public_footer.html" %}{% endblock %}

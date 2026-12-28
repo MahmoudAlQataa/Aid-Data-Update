@@ -68,6 +68,10 @@ if not SECRET_KEY:
         )
     SECRET_KEY = _DEV_SECRET_KEY
 
+# Admin contact number shown to beneficiaries (docs/PRD.md amendment 6). Kept out of git
+# because the repository is public; the contact line is hidden when it is empty.
+ADMIN_CONTACT_PHONE = os.environ.get("ADMIN_CONTACT_PHONE", "").strip()
+
 ALLOWED_HOSTS = _env_list("DJANGO_ALLOWED_HOSTS")
 CSRF_TRUSTED_ORIGINS = _env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 

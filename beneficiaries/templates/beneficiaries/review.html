@@ -111,9 +111,11 @@
 </style>
 {% endblock %}
 
+{% block site_header %}{% include "beneficiaries/_public_header.html" %}{% endblock %}
+
 {% block content %}
 <div class="container">
-    <header class="card top-bar">
+    <div class="card top-bar">
         <div>
             <h1>مراجعة وتعديل بيانات الأسرة</h1>
         </div>
@@ -124,11 +126,22 @@
                 <button type="submit" class="btn btn-secondary">تسجيل الخروج</button>
             </form>
         </div>
-    </header>
+    </div>
+
+    {% if not is_readonly %}
+    <details class="alert alert-info instructions" id="review-instructions"{% if status_code == "not_submitted" or status_code == "rejected" %} open{% endif %}>
+        <summary>كيف تعبّئ الصفحة؟</summary>
+        <ol>
+            <li>راجع كل البيانات بتأنٍّ، وصحّح أي خطأ. البيانات الخاطئة قد تؤخر حصولك على المساعدة.</li>
+            <li>الخانات التي عليها <strong>*</strong> يجب تعبئتها.</li>
+            <li>بعد الانتهاء اضغط <strong>"حفظ وإرسال للمراجعة"</strong> في آخر الصفحة. تعديلاتك تصل للمسؤول ليراجعها.</li>
+        </ol>
+    </details>
+    {% endif %}
 
     {% if is_readonly %}
-    <div class="alert alert-info" role="status">
-        تم قبول طلبك واعتماد البيانات. جميع الحقول معروضة للقراءة فقط، وفي حال الحاجة لأي تعديل يرجى التواصل مع المسؤول.
+    <div class="alert alert-info" role="status" id="approved-banner">
+        تم قبول طلبك واعتماد البيانات. جميع الحقول معروضة للقراءة فقط، وفي حال الحاجة لأي تعديل يرجى التواصل مع المسؤول{% if admin_contact_phone %} على الرقم <span class="contact-phone" dir="ltr">{{ admin_contact_phone }}</span>{% endif %}.
     </div>
     {% endif %}
 
@@ -196,6 +209,7 @@
                 <div>
                     <label for="mobile_1">رقم الجوال 1 *</label>
                     <input type="text" id="mobile_1" name="mobile_1" value="{{ source.mobile_1 }}" maxlength="10" required {% if is_readonly %}disabled{% endif %}>
+                    <small class="field-hint" id="mobile-1-hint">هذا الرقم الذي ستدخل به المرة القادمة (آخر 4 أرقام منه).</small>
                 </div>
                 <div>
                     <label for="mobile_2">رقم الجوال 2 (اختياري)</label>
@@ -278,6 +292,7 @@
 
         <section class="card" id="spouse-section">
             <h2 class="section-title">بيانات الزوج / الزوجة</h2>
+            <p class="hint" id="spouse-hint">اكتب زوجاً/زوجة واحداً فقط. إذا كان للزوج أكثر من زوجة، فكل زوجة تسجّل أسرتها برقم هويتها هي، ويُكتب الزوج هنا عند كل واحدة منهن.</p>
             <div class="grid">
                 <div>
                     <label for="spouse_national_id">رقم هوية الزوج/الزوجة (9 أرقام) *</label>
@@ -357,6 +372,7 @@
                 <button type="button" class="btn btn-primary" id="add-member-btn">+ إضافة فرد</button>
                 {% endif %}
             </div>
+            <p class="hint" id="members-hint">أضف هنا <strong>فقط</strong> من عنده حالة: يتيم، طفل عمره 15 سنة أو أقل، جريح، حالة خاصة، أو شهيد. <strong>لا تُضف</strong> الأبناء الأصحاء الأكبر من 15 سنة، لأنهم محسوبون في "عدد الأفراد".</p>
 
             <input type="hidden" name="member_count" id="member_count" value="{{ members|length }}">
 
@@ -470,6 +486,8 @@
         {% endif %}
     </form>
 </div>
+
+{% include "beneficiaries/_public_footer.html" %}
 
 <template id="member-card-template">
     <div class="member-card" data-member-card>

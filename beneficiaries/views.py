@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.shortcuts import redirect, render
@@ -76,6 +77,7 @@ def login_view(request):
         {
             "error_message": error_message,
             "national_id": national_id,
+            "admin_contact_phone": settings.ADMIN_CONTACT_PHONE,
         },
     )
 
@@ -180,6 +182,7 @@ def review_view(request):
         "housing_statuses": HousingStatus.objects.filter(is_active=True),
         "special_case_types": SpecialCaseType.objects.filter(is_active=True),
         "injury_types": InjuryType.objects.filter(is_active=True),
+        "admin_contact_phone": settings.ADMIN_CONTACT_PHONE,
     }
     response = render(request, "beneficiaries/review.html", context)
     if request.method == "POST" and is_readonly:
