@@ -15,6 +15,7 @@ from .models import (
     UpdateRequest,
 )
 from .services import (
+    MAX_MEMBER_CARDS,
     beneficiary_lockout_key,
     get_client_ip,
     get_login_locked_message,
@@ -188,6 +189,7 @@ def review_view(request):
         "special_case_types": SpecialCaseType.objects.filter(is_active=True),
         "injury_types": InjuryType.objects.filter(is_active=True),
         "admin_contact_phone": settings.ADMIN_CONTACT_PHONE,
+        "max_member_cards": MAX_MEMBER_CARDS,
     }
     response = render(request, "beneficiaries/review.html", context)
     if request.method == "POST" and is_readonly:

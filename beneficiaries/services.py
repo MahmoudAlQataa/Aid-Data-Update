@@ -29,6 +29,16 @@ from .validators import (
     validate_not_future_date,
 )
 
+# Input limits (docs/PRD.md amendment 5, 5.3).
+MAX_MEMBER_CARDS = 30
+MAX_NAME_LENGTH = 150
+MAX_NOTES_LENGTH = 1000
+
+
+def _check_max_length(value, field_label, max_length, errors):
+    if value and len(value) > max_length:
+        errors.append(f"{field_label}: يجب ألا يزيد عن {max_length} حرفاً.")
+
 
 def _parse_date(raw_value, field_label, errors, required=True):
     raw = (raw_value or "").strip()
@@ -82,6 +92,7 @@ def _parse_member_card(post_data, index, errors, seen_national_ids):
 
     if not full_name:
         errors.append(f"{label}: اسم الفرد إجباري.")
+    _check_max_length(full_name, f"{label} - اسم الفرد", MAX_NAME_LENGTH, errors)
     gender = _parse_active_lookup(
         Gender,
         post_data.get(f"{prefix}gender"),
@@ -131,6 +142,9 @@ def _parse_member_card(post_data, index, errors, seen_national_ids):
             errors=errors,
         )
         injury_notes = post_data.get(f"{prefix}injury_notes", "").strip()
+        _check_max_length(
+            injury_notes, f"{label} - وصف الإصابة", MAX_NOTES_LENGTH, errors
+        )
 
     martyrdom_date = None
     if is_martyr:
@@ -151,6 +165,9 @@ def _parse_member_card(post_data, index, errors, seen_national_ids):
             errors=errors,
         )
         special_case_notes = post_data.get(f"{prefix}special_case_notes", "").strip()
+        _check_max_length(
+            special_case_notes, f"{label} - وصف الحالة الخاصة", MAX_NOTES_LENGTH, errors
+        )
 
     cleaned_member = {
         "national_id": national_id,
@@ -215,6 +232,7 @@ def _parse_and_validate_family_base(
             errors.append("حقل اسم رب الأسرة رباعي إجباري.")
         else:
             head_full_name = None
+    _check_max_length(head_full_name, "اسم رب الأسرة رباعي", MAX_NAME_LENGTH, errors)
 
     head_gender = _parse_active_lookup(
         Gender, post_data.get("head_gender"), "الجنس", required=strict, errors=errors
@@ -289,6 +307,9 @@ def _parse_and_validate_family_base(
             errors=errors,
         )
         head_injury_notes = post_data.get("head_injury_notes", "").strip()
+        _check_max_length(
+            head_injury_notes, "وصف إصابة رب الأسرة", MAX_NOTES_LENGTH, errors
+        )
 
     head_is_special_case = bool(post_data.get("head_is_special_case"))
     head_special_case_type = None
@@ -302,6 +323,12 @@ def _parse_and_validate_family_base(
             errors=errors,
         )
         head_special_case_notes = post_data.get("head_special_case_notes", "").strip()
+        _check_max_length(
+            head_special_case_notes,
+            "وصف الحالة الخاصة لرب الأسرة",
+            MAX_NOTES_LENGTH,
+            errors,
+        )
 
     # Spouse conditional fields
     marital_code = marital_status.code if marital_status else ""
@@ -333,6 +360,7 @@ def _parse_and_validate_family_base(
                 errors.append(f"رقم هوية الزوج/الزوجة: {exc.message}")
         if spouse_required and not spouse_full_name:
             errors.append("حقل اسم الزوج/الزوجة إجباري.")
+        _check_max_length(spouse_full_name, "اسم الزوج/الزوجة", MAX_NAME_LENGTH, errors)
         spouse_national_id = spouse_nid_raw or None
 
         spouse_is_injured = bool(post_data.get("spouse_is_injured"))
@@ -359,6 +387,9 @@ def _parse_and_validate_family_base(
                 errors=errors,
             )
             spouse_injury_notes = post_data.get("spouse_injury_notes", "").strip()
+            _check_max_length(
+                spouse_injury_notes, "وصف إصابة الزوج/الزوجة", MAX_NOTES_LENGTH, errors
+            )
         if spouse_is_martyr:
             spouse_martyrdom_date = _parse_date(
                 post_data.get("spouse_martyrdom_date"),
@@ -377,6 +408,12 @@ def _parse_and_validate_family_base(
             spouse_special_case_notes = post_data.get(
                 "spouse_special_case_notes", ""
             ).strip()
+            _check_max_length(
+                spouse_special_case_notes,
+                "وصف الحالة الخاصة للزوج/الزوجة",
+                MAX_NOTES_LENGTH,
+                errors,
+            )
 
     cleaned_data = {
         "head_full_name": head_full_name,
@@ -490,6 +527,10 @@ def parse_and_validate_review_submission(post_data, family):
     except ValueError:
         member_count = 0
         errors.append("عدد بطاقات الأفراد غير صالح.")
+    if member_count > MAX_MEMBER_CARDS:
+        # Rejected before parsing any card, so a huge count cannot load the server.
+        member_count = 0
+        errors.append(f"لا يمكن إضافة أكثر من {MAX_MEMBER_CARDS} فرداً في الطلب.")
 
     cleaned_members = []
     member_namespaces = []
@@ -759,12 +800,17 @@ def approve_update_request(update_request, reviewer):
 @transaction.atomic
 def reject_update_request(update_request, reviewer, note=""):
     """Reject a pending UpdateRequest with an optional note without modifying Family."""
+    note = (note or "").strip()
+    if len(note) > MAX_NOTES_LENGTH:
+        raise ValidationError(
+            f"ملاحظة الرفض يجب ألا تزيد عن {MAX_NOTES_LENGTH} حرفاً."
+        )
     locked_req = UpdateRequest.objects.select_for_update().get(pk=update_request.pk)
     if locked_req.status != UpdateRequest.Status.PENDING:
         raise ValidationError("لا يمكن رفض طلب ليس في حالة قيد المراجعة.")
 
     locked_req.status = UpdateRequest.Status.REJECTED
-    locked_req.rejection_note = (note or "").strip()
+    locked_req.rejection_note = note
     locked_req.reviewed_by = reviewer
     locked_req.reviewed_at = timezone.now()
     locked_req.save()

@@ -4294,3 +4294,182 @@ class SessionSeparationAndLogoutTests(TestCase):
         res = self.client.get(self.dashboard_url)
         self.assertEqual(res.status_code, 302)
         self.assertTrue(res["Location"].startswith(reverse("dashboard_login")))
+
+
+class InputLimitsTests(TestCase):
+    """TASK-33 (amendment 5, 5.3): member card count and field length limits."""
+
+    def setUp(self):
+        self.gender_male = Gender.objects.get(code="male")
+        self.gender_female = Gender.objects.get(code="female")
+        self.marital_married = MaritalStatus.objects.get(code="married")
+        self.housing_tent = HousingStatus.objects.get(code="tent")
+        self.special_case = SpecialCaseType.objects.filter(is_active=True).first()
+        self.family = Family.objects.create(
+            head_national_id="133000001",
+            head_full_name="سامي خالد يوسف نصر",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0591330001",
+            family_size=40,
+            housing_status=self.housing_tent,
+            spouse_national_id="233000001",
+            spouse_full_name="رنا سامي",
+        )
+        self.review_url = reverse("review")
+        session = self.client.session
+        session[SESSION_FAMILY_KEY] = self.family.id
+        session.save()
+
+    def _payload(self, **overrides):
+        data = {
+            "head_full_name": "سامي خالد يوسف نصر",
+            "head_gender": str(self.gender_male.id),
+            "head_birth_date": "1980-01-01",
+            "marital_status": str(self.marital_married.id),
+            "mobile_1": "0591330001",
+            "mobile_2": "",
+            "family_size": "40",
+            "male_children_count": "0",
+            "female_children_count": "0",
+            "housing_status": str(self.housing_tent.id),
+            "spouse_national_id": "233000001",
+            "spouse_full_name": "رنا سامي",
+            "member_count": "0",
+        }
+        data.update(overrides)
+        return data
+
+    def _members(self, count, name="ليان سامي خالد"):
+        data = {"member_count": str(count)}
+        for idx in range(count):
+            data.update(
+                {
+                    f"member_{idx}_full_name": name,
+                    f"member_{idx}_national_id": f"3330{idx:05d}",
+                    f"member_{idx}_gender": str(self.gender_female.id),
+                    f"member_{idx}_is_special_case": "on",
+                    f"member_{idx}_special_case_type": str(self.special_case.id),
+                }
+            )
+        return data
+
+    def _staff_client(self):
+        staff = get_user_model().objects.create_user(
+            username="limits_admin", password="StrongPassword123!", is_staff=True
+        )
+        client = Client()
+        client.force_login(staff)
+        return client
+
+    # --- Failure cases first ---
+
+    def test_tc_f64_member_count_over_30_is_rejected_before_parsing_cards(self):
+        for count in ("31", "20000"):
+            with self.subTest(member_count=count):
+                with patch("beneficiaries.services._parse_member_card") as parse_card:
+                    res = self.client.post(
+                        self.review_url, self._payload(member_count=count)
+                    )
+                self.assertEqual(res.status_code, 200)
+                self.assertContains(res, "لا يمكن إضافة أكثر من 30 فرداً في الطلب.")
+                parse_card.assert_not_called()
+        self.assertFalse(UpdateRequest.objects.filter(family=self.family).exists())
+
+    def test_tc_f65_names_over_150_chars_are_rejected(self):
+        long_name = "ا" * 151
+        cases = [
+            ({"head_full_name": long_name}, "اسم رب الأسرة رباعي: يجب ألا يزيد عن 150 حرفاً."),
+            ({"spouse_full_name": long_name}, "اسم الزوج/الزوجة: يجب ألا يزيد عن 150 حرفاً."),
+            (self._members(1, name=long_name), "الفرد #1 - اسم الفرد: يجب ألا يزيد عن 150 حرفاً."),
+        ]
+        for overrides, message in cases:
+            with self.subTest(message=message):
+                res = self.client.post(self.review_url, self._payload(**overrides))
+                self.assertEqual(res.status_code, 200)
+                self.assertContains(res, message)
+        self.assertFalse(UpdateRequest.objects.filter(family=self.family).exists())
+
+        client = self._staff_client()
+        create_url = reverse("dashboard_family_create")
+        update_url = reverse("dashboard_family_update", args=[self.family.id])
+        for field in ("head_full_name", "spouse_full_name"):
+            for url in (create_url, update_url):
+                with self.subTest(field=field, url=url):
+                    res = client.post(
+                        url,
+                        {
+                            "head_national_id": "133000099" if url == create_url else "133000001",
+                            "mobile_1": "0591330099",
+                            field: long_name,
+                        },
+                    )
+                    self.assertEqual(res.status_code, 400)
+                    self.assertIn("يجب ألا يزيد عن 150 حرفاً", " ".join(res.json()["errors"]))
+        self.assertFalse(Family.objects.filter(head_national_id="133000099").exists())
+
+    def test_tc_f66_notes_over_1000_chars_are_rejected(self):
+        long_notes = "ن" * 1001
+        members = self._members(1)
+        members["member_0_special_case_notes"] = long_notes
+        res = self.client.post(self.review_url, self._payload(**members))
+        self.assertContains(res, "الفرد #1 - وصف الحالة الخاصة: يجب ألا يزيد عن 1000 حرفاً.")
+
+        res = self.client.post(
+            self.review_url,
+            self._payload(
+                head_is_special_case="on",
+                head_special_case_type=str(self.special_case.id),
+                head_special_case_notes=long_notes,
+            ),
+        )
+        self.assertContains(res, "وصف الحالة الخاصة لرب الأسرة: يجب ألا يزيد عن 1000 حرفاً.")
+        self.assertFalse(UpdateRequest.objects.filter(family=self.family).exists())
+
+        client = self._staff_client()
+        res = client.post(
+            reverse("dashboard_family_update", args=[self.family.id]),
+            {
+                "head_national_id": "133000001",
+                "mobile_1": "0591330001",
+                "head_is_injured": "on",
+                "head_injury_notes": long_notes,
+            },
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("وصف إصابة رب الأسرة: يجب ألا يزيد عن 1000 حرفاً.", res.json()["errors"])
+
+        update_request = UpdateRequest.objects.create(
+            family=self.family,
+            head_full_name=self.family.head_full_name,
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1=self.family.mobile_1,
+            family_size=self.family.family_size,
+            housing_status=self.housing_tent,
+        )
+        res = client.post(
+            reverse("dashboard_request_reject", args=[update_request.id]),
+            {"rejection_note": long_notes},
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("ملاحظة الرفض يجب ألا تزيد عن 1000 حرفاً.", res.json()["errors"])
+        update_request.refresh_from_db()
+        self.assertEqual(update_request.status, UpdateRequest.Status.PENDING)
+
+    # --- Success cases ---
+
+    def test_tc_s50_30_cards_and_150_char_names_are_saved(self):
+        name = "ا" * 150
+        payload = self._payload(head_full_name=name, spouse_full_name=name)
+        payload.update(self._members(30, name=name))
+        res = self.client.post(self.review_url, payload)
+        self.assertRedirects(res, self.review_url)
+        update_request = UpdateRequest.objects.get(family=self.family)
+        self.assertEqual(update_request.members.count(), 30)
+        self.assertEqual(update_request.head_full_name, name)
+
+    def test_review_page_has_maxlength_attributes(self):
+        res = self.client.get(self.review_url)
+        self.assertContains(res, 'maxlength="150"')
+        self.assertContains(res, 'maxlength="1000"')
