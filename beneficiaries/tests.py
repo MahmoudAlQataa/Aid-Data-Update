@@ -4473,3 +4473,38 @@ class InputLimitsTests(TestCase):
         res = self.client.get(self.review_url)
         self.assertContains(res, 'maxlength="150"')
         self.assertContains(res, 'maxlength="1000"')
+
+
+class DjangoAdminDisabledTests(TestCase):
+    """TASK-34 (amendment 5, 5.4): the default Django admin (/admin/) is disabled."""
+
+    def setUp(self):
+        self.staff = get_user_model().objects.create_user(
+            username="no_django_admin", password="StrongPassword123!", is_staff=True
+        )
+
+    # --- Failure cases first ---
+
+    def test_tc_f67_admin_urls_return_404(self):
+        for url in ("/admin/", "/admin/login/"):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_tc_f67_admin_login_post_returns_404(self):
+        res = self.client.post(
+            "/admin/login/",
+            {"username": "no_django_admin", "password": "StrongPassword123!"},
+        )
+        self.assertEqual(res.status_code, 404)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    # --- Success cases ---
+
+    def test_tc_s51_dashboard_and_settings_still_work(self):
+        res = self.client.post(
+            reverse("dashboard_login"),
+            {"username": "no_django_admin", "password": "StrongPassword123!"},
+        )
+        self.assertRedirects(res, reverse("dashboard_home"))
+        self.assertEqual(self.client.get(reverse("dashboard_home")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("dashboard_settings")).status_code, 200)
