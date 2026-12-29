@@ -1,7 +1,9 @@
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import logout
 from django.core.exceptions import ValidationError
 from django.shortcuts import redirect, render
+from django.views.decorators.http import require_POST
 
 from .models import (
     Family,
@@ -60,6 +62,8 @@ def login_view(request):
                 family = Family.objects.filter(head_national_id=national_id).first()
                 if family is not None and family.mobile_1[-4:] == mobile_last4:
                     reset_login_failures(id_key)
+                    # End any staff session and get a new session key (no session fixation).
+                    logout(request)
                     request.session[SESSION_FAMILY_KEY] = family.id
                     return redirect("review")
                 if family is None and Family.objects.filter(
@@ -82,8 +86,9 @@ def login_view(request):
     )
 
 
+@require_POST
 def logout_view(request):
-    """Clear the beneficiary session and redirect to the login page."""
+    """Clear the beneficiary session (POST only) and redirect to the login page."""
     request.session.flush()
     return redirect("login")
 

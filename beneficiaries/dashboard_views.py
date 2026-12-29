@@ -50,7 +50,6 @@ from .services import (
     toggle_lookup_item_active,
     update_lookup_item,
 )
-from .views import SESSION_FAMILY_KEY
 
 ADMIN_INVALID_CREDENTIALS_ERROR = (
     "اسم المستخدم أو كلمة المرور غير صحيحة، أو ليس لديك صلاحية الوصول."
@@ -96,9 +95,9 @@ def dashboard_login_view(request):
             user = authenticate(request, username=username, password=password)
             if user is not None and user.is_active and user.is_staff:
                 reset_login_failures(user_key)
+                # End any beneficiary session completely before the staff login.
+                request.session.flush()
                 login(request, user)
-                # Keep admin and beneficiary sessions strictly separated.
-                request.session.pop(SESSION_FAMILY_KEY, None)
                 if next_url and url_has_allowed_host_and_scheme(
                     next_url, allowed_hosts={request.get_host()}
                 ):
@@ -118,8 +117,9 @@ def dashboard_login_view(request):
     )
 
 
+@require_POST
 def dashboard_logout_view(request):
-    """Log out the current staff user and redirect to the admin login page."""
+    """Log out the current staff user (POST only) and redirect to the admin login page."""
     logout(request)
     return redirect("dashboard_login")
 

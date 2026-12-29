@@ -4181,7 +4181,7 @@ class SessionIdleTimeoutTests(TestCase):
         self.assertEqual(res["Content-Type"], "application/json")
         self.assertIn("no-store", res["Cache-Control"])
         # Redirects to the login page after logout are not cached either.
-        self.assertIn("no-store", self.client.get(reverse("dashboard_logout"))["Cache-Control"])
+        self.assertIn("no-store", self.client.post(reverse("dashboard_logout"))["Cache-Control"])
 
     def test_beneficiary_login_page_is_not_affected_by_no_store(self):
         res = self.client.get(reverse("login"))
@@ -4200,3 +4200,97 @@ class SessionIdleTimeoutTests(TestCase):
                 res = self.client.get(self.review_url)
             self.assertEqual(res.status_code, 200)
         self.assertEqual(self.client.session[SESSION_FAMILY_KEY], self.family.id)
+
+
+class SessionSeparationAndLogoutTests(TestCase):
+    """TASK-32 (amendment 5, 5.2): session key rotation, separate sessions, POST-only logout."""
+
+    def setUp(self):
+        self.family = Family.objects.create(
+            head_national_id="132000001",
+            head_full_name="رامي خالد منير يوسف",
+            head_gender=Gender.objects.get(code="male"),
+            marital_status=MaritalStatus.objects.get(code="married"),
+            mobile_1="0591320001",
+            family_size=2,
+            housing_status=HousingStatus.objects.get(code="tent"),
+        )
+        self.staff = get_user_model().objects.create_user(
+            username="separation_admin", password="StrongPassword123!", is_staff=True
+        )
+        self.review_url = reverse("review")
+        self.dashboard_url = reverse("dashboard_home")
+
+    def _beneficiary_login(self):
+        return self.client.post(
+            reverse("login"),
+            {"national_id": "132000001", "mobile_last4": "0001"},
+        )
+
+    def _staff_login(self):
+        return self.client.post(
+            reverse("dashboard_login"),
+            {"username": "separation_admin", "password": "StrongPassword123!"},
+        )
+
+    def _session_key(self):
+        return self.client.cookies[settings.SESSION_COOKIE_NAME].value
+
+    # --- Failure cases first ---
+
+    def test_tc_f61_beneficiary_login_rotates_session_key(self):
+        session = self.client.session
+        session["pre_login_marker"] = "x"
+        session.save()
+        key_before = self._session_key()
+
+        self.assertRedirects(self._beneficiary_login(), self.review_url)
+        self.assertNotEqual(self._session_key(), key_before)
+        self.assertNotIn("pre_login_marker", self.client.session)
+        self.assertEqual(self.client.session[SESSION_FAMILY_KEY], self.family.id)
+
+    def test_tc_f62_beneficiary_login_ends_staff_session(self):
+        self._staff_login()
+        self.assertEqual(self.client.get(self.dashboard_url).status_code, 200)
+
+        self._beneficiary_login()
+        res = self.client.get(self.dashboard_url)
+        self.assertEqual(res.status_code, 302)
+        self.assertTrue(res["Location"].startswith(reverse("dashboard_login")))
+        self.assertEqual(self.client.get(self.review_url).status_code, 200)
+
+    def test_tc_f62_staff_login_ends_beneficiary_session(self):
+        self._beneficiary_login()
+        self.assertEqual(self.client.get(self.review_url).status_code, 200)
+
+        self._staff_login()
+        self.assertRedirects(self.client.get(self.review_url), reverse("login"))
+        self.assertNotIn(SESSION_FAMILY_KEY, self.client.session)
+        self.assertEqual(self.client.get(self.dashboard_url).status_code, 200)
+
+    def test_tc_f63_get_logout_is_rejected_and_keeps_session(self):
+        self._beneficiary_login()
+        self.assertEqual(self.client.get(reverse("logout")).status_code, 405)
+        self.assertEqual(self.client.get(self.review_url).status_code, 200)
+
+        self.client = Client()
+        self._staff_login()
+        self.assertEqual(self.client.get(reverse("dashboard_logout")).status_code, 405)
+        self.assertEqual(self.client.get(self.dashboard_url).status_code, 200)
+
+    # --- Success cases ---
+
+    def test_tc_s49_post_logout_ends_session(self):
+        self._beneficiary_login()
+        self.assertRedirects(self.client.post(reverse("logout")), reverse("login"))
+        self.assertRedirects(self.client.get(self.review_url), reverse("login"))
+
+        self._staff_login()
+        self.assertRedirects(
+            self.client.post(reverse("dashboard_logout")),
+            reverse("dashboard_login"),
+            fetch_redirect_response=False,
+        )
+        res = self.client.get(self.dashboard_url)
+        self.assertEqual(res.status_code, 302)
+        self.assertTrue(res["Location"].startswith(reverse("dashboard_login")))
