@@ -38,9 +38,8 @@ from .services import (
     delete_reviewer_account,
     get_client_ip,
     get_editable_lookup_spec,
-    get_login_locked_message,
+    get_login_lock_error,
     ip_lockout_key,
-    is_login_locked,
     record_login_failure,
     reset_login_failures,
     staff_lockout_key,
@@ -87,8 +86,9 @@ def dashboard_login_view(request):
         user_key = staff_lockout_key(username) if username else None
         ip_key = ip_lockout_key(get_client_ip(request))
 
-        if is_login_locked(user_key, ip_key):
-            error_message = get_login_locked_message()
+        lock_error = get_login_lock_error(user_key, ip_key)
+        if lock_error:
+            error_message = lock_error
         elif not username or not password:
             error_message = "يرجى إدخال اسم المستخدم وكلمة المرور."
         else:

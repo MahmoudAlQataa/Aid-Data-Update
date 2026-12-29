@@ -221,6 +221,10 @@ if DEBUG:
 LOGIN_LOCKOUT_MAX_FAILURES = 5  # consecutive failures for one identifier
 LOGIN_LOCKOUT_IP_MAX_FAILURES = 20  # failures from one IP within the lockout window
 LOGIN_LOCKOUT_MINUTES = 15
+# Daily limit (docs/PRD.md amendment 5, 5.5): this many failures for one identifier within
+# the daily window lock it until the window ends (counted from the first failure).
+LOGIN_DAILY_MAX_FAILURES = 10
+LOGIN_DAILY_LOCKOUT_HOURS = 24
 
 
 # Session lifetime (docs/PRD.md amendment 5, 5.1): the session cookie ends when the browser

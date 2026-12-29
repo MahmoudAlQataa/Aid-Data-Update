@@ -18,9 +18,8 @@ from .services import (
     MAX_MEMBER_CARDS,
     beneficiary_lockout_key,
     get_client_ip,
-    get_login_locked_message,
+    get_login_lock_error,
     ip_lockout_key,
-    is_login_locked,
     parse_and_validate_review_submission,
     record_login_failure,
     reset_login_failures,
@@ -51,8 +50,9 @@ def login_view(request):
         id_key = beneficiary_lockout_key(national_id) if national_id else None
         ip_key = ip_lockout_key(get_client_ip(request))
 
-        if is_login_locked(id_key, ip_key):
-            error_message = get_login_locked_message()
+        lock_error = get_login_lock_error(id_key, ip_key)
+        if lock_error:
+            error_message = lock_error
         else:
             try:
                 validate_national_id(national_id)

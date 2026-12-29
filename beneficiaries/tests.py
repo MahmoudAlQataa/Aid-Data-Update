@@ -3427,6 +3427,148 @@ class LoginLockoutTests(TestCase):
         self.assertContains(response, self._locked_message())
         self.assertIn("5 دقيقة", self._locked_message())
 
+    # --- TASK-35: daily limit (TC-F68, TC-F69, TC-S52) ---
+
+    def _daily_locked_message(self):
+        from .services import get_login_daily_locked_message
+
+        return get_login_daily_locked_message()
+
+    def _dashboard_post(self, password, username="lock_staff"):
+        return self.client.post(
+            self.dashboard_login_url, {"username": username, "password": password}
+        )
+
+    def test_tc_f68_ten_failures_in_a_day_lock_beneficiary_id(self):
+        from datetime import timedelta as _td
+
+        start = timezone.now()
+        with patch("django.utils.timezone.now", return_value=start):
+            for _ in range(5):
+                self._beneficiary_post("300000001", "9999")
+        # The 15-minute lock has ended; five more failures reach the daily limit.
+        later = start + _td(minutes=16)
+        with patch("django.utils.timezone.now", return_value=later):
+            for _ in range(4):
+                response = self._beneficiary_post("300000001", "9999")
+                self.assertContains(response, INVALID_CREDENTIALS_ERROR)
+            self._beneficiary_post("300000001", "9999")
+            response = self._beneficiary_post("300000001", "0301")
+        self.assertContains(response, self._daily_locked_message())
+        self.assertNotContains(response, self._locked_message())
+        self.assertNotIn(SESSION_FAMILY_KEY, self.client.session)
+
+        # Still locked with correct data after the 15-minute lock, until 24h from the first failure.
+        with patch("django.utils.timezone.now", return_value=start + _td(hours=23, minutes=59)):
+            response = self._beneficiary_post("300000001", "0301", ip="10.0.0.5")
+        self.assertContains(response, self._daily_locked_message())
+        self.assertNotIn(SESSION_FAMILY_KEY, self.client.session)
+
+    def test_tc_f68_daily_message_does_not_reveal_unknown_id(self):
+        from datetime import timedelta as _td
+
+        start = timezone.now()
+        for offset in (0, 16):
+            with patch("django.utils.timezone.now", return_value=start + _td(minutes=offset)):
+                for _ in range(5):
+                    self._beneficiary_post("399999999", "9999")
+        with patch("django.utils.timezone.now", return_value=start + _td(minutes=40)):
+            response = self._beneficiary_post("399999999", "9999")
+        self.assertContains(response, self._daily_locked_message())
+
+    def test_tc_f69_ten_failures_in_a_day_lock_dashboard_username(self):
+        from datetime import timedelta as _td
+
+        start = timezone.now()
+        with patch("django.utils.timezone.now", return_value=start):
+            for _ in range(5):
+                self._dashboard_post("wrong-password")
+        with patch("django.utils.timezone.now", return_value=start + _td(minutes=16)):
+            for _ in range(5):
+                self._dashboard_post("wrong-password")
+        with patch("django.utils.timezone.now", return_value=start + _td(hours=12)):
+            response = self._dashboard_post("LockStaffPass123!")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self._daily_locked_message())
+        self.assertFalse(response.wsgi_request.user.is_authenticated)
+
+    @override_settings(LOGIN_DAILY_MAX_FAILURES=3, LOGIN_DAILY_LOCKOUT_HOURS=2)
+    def test_daily_thresholds_are_configurable(self):
+        for _ in range(3):
+            self._beneficiary_post("300000001", "9999")
+        response = self._beneficiary_post("300000001", "0301")
+        self.assertContains(response, self._daily_locked_message())
+        self.assertIn("2 ساعة", self._daily_locked_message())
+
+    def test_tc_s52_login_allowed_after_daily_window(self):
+        from datetime import timedelta as _td
+
+        start = timezone.now()
+        for offset in (0, 16):
+            with patch("django.utils.timezone.now", return_value=start + _td(minutes=offset)):
+                for _ in range(5):
+                    self._beneficiary_post("300000001", "9999")
+        with patch("django.utils.timezone.now", return_value=start + _td(hours=24, minutes=1)):
+            response = self._beneficiary_post("300000001", "0301")
+        self.assertRedirects(response, self.review_url, fetch_redirect_response=False)
+
+    def test_tc_s52_failures_spread_over_more_than_a_day_do_not_lock(self):
+        from datetime import timedelta as _td
+
+        start = timezone.now()
+        with patch("django.utils.timezone.now", return_value=start):
+            for _ in range(5):
+                self._beneficiary_post("300000001", "9999")
+        with patch("django.utils.timezone.now", return_value=start + _td(hours=25)):
+            for _ in range(4):
+                self._beneficiary_post("300000001", "9999")
+            response = self._beneficiary_post("300000001", "0301")
+        self.assertRedirects(response, self.review_url, fetch_redirect_response=False)
+
+    def test_tc_s52_successful_login_resets_daily_counter(self):
+        from datetime import timedelta as _td
+
+        from .models import LoginAttempt
+        from .services import beneficiary_lockout_key, daily_lockout_key, staff_lockout_key
+
+        start = timezone.now()
+        with patch("django.utils.timezone.now", return_value=start):
+            for _ in range(5):
+                self._beneficiary_post("300000001", "9999")
+        # After the 15-minute lock: 9 daily failures, then a successful login.
+        with patch("django.utils.timezone.now", return_value=start + _td(minutes=16)):
+            for _ in range(4):
+                self._beneficiary_post("300000001", "9999")
+            response = self._beneficiary_post("300000001", "0301")
+        self.assertRedirects(response, self.review_url, fetch_redirect_response=False)
+        self.assertFalse(
+            LoginAttempt.objects.filter(
+                key=daily_lockout_key(beneficiary_lockout_key("300000001"))
+            ).exists()
+        )
+
+        # Without the reset, four more failures would have reached the daily limit.
+        self.client.post(reverse("logout"))
+        with patch("django.utils.timezone.now", return_value=start + _td(minutes=17)):
+            for _ in range(4):
+                self._beneficiary_post("300000001", "9999")
+            response = self._beneficiary_post("300000001", "0301")
+        self.assertRedirects(response, self.review_url, fetch_redirect_response=False)
+
+        # The dashboard login resets the staff daily counter the same way.
+        for _ in range(4):
+            self._dashboard_post("wrong-password")
+        self.assertRedirects(
+            self._dashboard_post("LockStaffPass123!"),
+            self.dashboard_url,
+            fetch_redirect_response=False,
+        )
+        self.assertFalse(
+            LoginAttempt.objects.filter(
+                key=daily_lockout_key(staff_lockout_key("lock_staff"))
+            ).exists()
+        )
+
     # --- Success cases ---
 
     def test_tc_s36_login_allowed_after_lock_expires(self):

@@ -984,8 +984,18 @@ LOGIN_LOCKED_ERROR_TEMPLATE = (
 )
 
 
+LOGIN_DAILY_LOCKED_ERROR_TEMPLATE = (
+    "تم إيقاف تسجيل الدخول بهذا الرقم بسبب كثرة المحاولات الخاطئة، "
+    "يرجى المحاولة بعد {hours} ساعة أو مراجعة المسؤول"
+)
+
+
 def get_login_locked_message():
     return LOGIN_LOCKED_ERROR_TEMPLATE.format(minutes=settings.LOGIN_LOCKOUT_MINUTES)
+
+
+def get_login_daily_locked_message():
+    return LOGIN_DAILY_LOCKED_ERROR_TEMPLATE.format(hours=settings.LOGIN_DAILY_LOCKOUT_HOURS)
 
 
 def get_client_ip(request):
@@ -1010,6 +1020,11 @@ def ip_lockout_key(ip_address):
     return f"ip:{ip_address}"[:150]
 
 
+def daily_lockout_key(identifier_key):
+    """Separate LoginAttempt key for the daily limit of one identifier (amendment 5, 5.5)."""
+    return f"daily:{identifier_key}"[:150]
+
+
 def is_login_locked(*keys):
     """True if any of the given keys is currently locked."""
     keys = [key for key in keys if key]
@@ -1020,9 +1035,26 @@ def is_login_locked(*keys):
     ).exists()
 
 
-def _record_failure(key, max_failures, use_window):
+def get_login_lock_error(identifier_key, ip_key):
+    """Return the lock message if the identifier or IP is locked, else None.
+
+    The daily lock (amendment 5, 5.5) is checked first so its own message is shown.
+    """
+    if identifier_key and is_login_locked(daily_lockout_key(identifier_key)):
+        return get_login_daily_locked_message()
+    if is_login_locked(identifier_key, ip_key):
+        return get_login_locked_message()
+    return None
+
+
+def _record_failure(key, max_failures, window, use_window, lock_from_first=False):
+    """Count one failure for key and lock it once max_failures is reached.
+
+    use_window=False: consecutive count. use_window=True: failures count only within
+    `window` of the first one. The lock lasts `window` from the last failure, or with
+    lock_from_first=True until the window of the first failure ends (daily limit).
+    """
     now = timezone.now()
-    window = timedelta(minutes=settings.LOGIN_LOCKOUT_MINUTES)
     with transaction.atomic():
         attempt, _ = LoginAttempt.objects.select_for_update().get_or_create(key=key)
         lock_expired = attempt.locked_until is not None and attempt.locked_until <= now
@@ -1035,18 +1067,33 @@ def _record_failure(key, max_failures, use_window):
             attempt.locked_until = None
         attempt.failures += 1
         if attempt.failures >= max_failures:
-            attempt.locked_until = now + window
+            attempt.locked_until = (attempt.first_failure_at if lock_from_first else now) + window
         attempt.save()
 
 
 def record_login_failure(identifier_key, ip_key):
-    """Count a failed login for the identifier (consecutive) and the IP (within the window)."""
+    """Count a failed login for the identifier (consecutive and daily) and the IP (window)."""
+    short_window = timedelta(minutes=settings.LOGIN_LOCKOUT_MINUTES)
     if identifier_key:
-        _record_failure(identifier_key, settings.LOGIN_LOCKOUT_MAX_FAILURES, use_window=False)
+        _record_failure(
+            identifier_key, settings.LOGIN_LOCKOUT_MAX_FAILURES, short_window, use_window=False
+        )
+        _record_failure(
+            daily_lockout_key(identifier_key),
+            settings.LOGIN_DAILY_MAX_FAILURES,
+            timedelta(hours=settings.LOGIN_DAILY_LOCKOUT_HOURS),
+            use_window=True,
+            lock_from_first=True,
+        )
     if ip_key:
-        _record_failure(ip_key, settings.LOGIN_LOCKOUT_IP_MAX_FAILURES, use_window=True)
+        _record_failure(
+            ip_key, settings.LOGIN_LOCKOUT_IP_MAX_FAILURES, short_window, use_window=True
+        )
 
 
 def reset_login_failures(identifier_key):
-    """A successful login clears the identifier counter (the IP counter keeps its window)."""
-    LoginAttempt.objects.filter(key=identifier_key).delete()
+    """A successful login clears the identifier counters, consecutive and daily
+    (the IP counter keeps its window)."""
+    LoginAttempt.objects.filter(
+        key__in=[identifier_key, daily_lockout_key(identifier_key)]
+    ).delete()
