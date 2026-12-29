@@ -4650,3 +4650,124 @@ class DjangoAdminDisabledTests(TestCase):
         self.assertRedirects(res, reverse("dashboard_home"))
         self.assertEqual(self.client.get(reverse("dashboard_home")).status_code, 200)
         self.assertEqual(self.client.get(reverse("dashboard_settings")).status_code, 200)
+
+
+class SecurityHeadersTests(TestCase):
+    """TASK-36: HSTS, CSP with script nonces, and quote escaping (TC-F70, TC-S53)."""
+
+    SETTINGS_PATH = ProductionSettingsTests.SETTINGS_PATH
+    TEMPLATES_DIR = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "templates", "beneficiaries"
+    )
+
+    def _production_settings(self):
+        import runpy
+
+        env = {
+            "DJANGO_DEBUG": "False",
+            "DJANGO_SECRET_KEY": "test-only-" + "x" * 50,
+            "DJANGO_ALLOWED_HOSTS": "testserver",
+        }
+        with patch.dict(os.environ, env):
+            return runpy.run_path(self.SETTINGS_PATH)
+
+    def _production_overrides(self):
+        loaded = self._production_settings()
+        return override_settings(
+            SECURE_CSP=loaded["SECURE_CSP"],
+            SECURE_HSTS_SECONDS=loaded["SECURE_HSTS_SECONDS"],
+            SECURE_HSTS_INCLUDE_SUBDOMAINS=loaded["SECURE_HSTS_INCLUDE_SUBDOMAINS"],
+        )
+
+    def _staff_client(self):
+        get_user_model().objects.create_user(
+            username="csp_staff", password="CspStaffPass123!", is_staff=True
+        )
+        client = Client()
+        client.login(username="csp_staff", password="CspStaffPass123!")
+        return client
+
+    # --- Failure cases ---
+
+    def test_tc_f70_quote_in_lookup_name_is_escaped_in_settings_page(self):
+        HousingStatus.objects.create(code="quote_test", name_ar='خيمة "كبيرة" \'مؤقتة\'')
+        response = self._staff_client().get(reverse("dashboard_settings"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-name="خيمة &quot;كبيرة&quot; &#x27;مؤقتة&#x27;"')
+        self.assertNotContains(response, 'خيمة "كبيرة"')
+
+    def test_tc_f70_escape_html_function_escapes_quotes(self):
+        path = os.path.join(self.TEMPLATES_DIR, "dashboard", "settings.html")
+        with open(path, encoding="utf-8") as handle:
+            source = handle.read()
+        start = source.index("function escapeHtml(")
+        body = source[start : source.index("\n    }", start)]
+        self.assertIn('.replace(/"/g, "&quot;")', body)
+        self.assertIn(".replace(/'/g, \"&#39;\")", body)
+        self.assertIn('.replace(/&/g, "&amp;")', body)
+        self.assertNotIn("innerHTML", body)
+
+    def test_development_sends_no_csp_header(self):
+        response = self.client.get(reverse("login"))
+        self.assertNotIn("Content-Security-Policy", response.headers)
+
+    def test_every_inline_script_carries_the_nonce(self):
+        import re
+
+        for root, _dirs, files in os.walk(self.TEMPLATES_DIR):
+            for name in files:
+                with open(os.path.join(root, name), encoding="utf-8") as handle:
+                    for tag in re.findall(r"<script[^>]*>", handle.read()):
+                        self.assertEqual(tag, '<script nonce="{{ csp_nonce }}">', name)
+
+    # --- Success cases ---
+
+    def test_tc_s53_production_settings_values(self):
+        from django.utils.csp import CSP
+
+        loaded = self._production_settings()
+        self.assertEqual(loaded["SECURE_HSTS_SECONDS"], 31536000)
+        self.assertTrue(loaded["SECURE_HSTS_INCLUDE_SUBDOMAINS"])
+        self.assertFalse(loaded.get("SECURE_HSTS_PRELOAD", False))
+        self.assertEqual(
+            loaded["SECURE_CSP"],
+            {
+                "script-src": [CSP.SELF, CSP.NONCE],
+                "frame-ancestors": [CSP.NONE],
+                "form-action": [CSP.SELF],
+            },
+        )
+        self.assertIn("django.middleware.csp.ContentSecurityPolicyMiddleware", loaded["MIDDLEWARE"])
+
+    def test_tc_s53_headers_and_nonce_match_on_pages(self):
+        family = Family.objects.create(head_national_id="300000036", mobile_1="0590000036")
+        with self._production_overrides():
+            beneficiary = Client()
+            session = beneficiary.session
+            session[SESSION_FAMILY_KEY] = family.id
+            session.save()
+            staff = self._staff_client()
+            pages = [
+                (Client(), reverse("login")),
+                (beneficiary, reverse("review")),
+                (staff, reverse("dashboard_home")),
+                (staff, reverse("dashboard_requests")),
+                (staff, reverse("dashboard_settings")),
+            ]
+            for client, url in pages:
+                response = client.get(url, secure=True)
+                self.assertEqual(response.status_code, 200, url)
+                self.assertEqual(
+                    response.headers["Strict-Transport-Security"],
+                    "max-age=31536000; includeSubDomains",
+                )
+                csp = response.headers["Content-Security-Policy"]
+                self.assertIn("frame-ancestors 'none'", csp)
+                self.assertIn("form-action 'self'", csp)
+                self.assertNotIn("unsafe-inline", csp)
+                content = response.content.decode()
+                if "<script" in content:
+                    nonce = response.context["csp_nonce"]
+                    self.assertIn(f"script-src 'self' 'nonce-{nonce}'", csp)
+                    self.assertIn(f'<script nonce="{nonce}">', content)
+                    self.assertNotIn("<script>", content)

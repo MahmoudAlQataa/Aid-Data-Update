@@ -288,7 +288,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script>
+<script nonce="{{ csp_nonce }}">
 (function () {
     const form = document.getElementById("dashboard-filter-form");
     const searchInput = document.getElementById("search-q");

@@ -382,6 +382,18 @@
 - **التحقق:** `manage.py check` (0 issues)، و`manage.py test` على SQLite (Ran 174 tests — OK).
 - **Commit:** `feat(amendment-5): add the daily login lockout limit (TASK-35)`
 
+### [TASK-36] — [تعديل 5] ترويسات الحماية (HSTS وCSP) وتهريب علامات الاقتباس
+
+- **التاريخ:** 2026-12-29
+- **التوثيق الرسمي:** تحقق الوكيل من توثيق Django `6.1` (`ref/csp/` و`howto/csp/`): CSP مدمج منذ `6.0` عبر `django.middleware.csp.ContentSecurityPolicyMiddleware` والإعداد `SECURE_CSP` والثوابت `django.utils.csp.CSP`، والـ `nonce` عبر `django.template.context_processors.csp` والمتغير `{{ csp_nonce }}` (يُولَّد ويُضاف للترويسة فقط عند استخدامه في القالب).
+- **`config/settings.py`:** `SECURE_HSTS_SECONDS = 31536000` مع `includeSubDomains` ودون `preload`. و`SECURE_CSP` عند `DEBUG=False` فقط: `script-src 'self' <nonce>` و`frame-ancestors 'none'` و`form-action 'self'`. لم يُضبط `default-src` أو `style-src` لأن القوالب تستخدم `<style>` و`style=""` المضمّنة، والمواصفة تخص السكربتات فقط. وإضافة الـ middleware والـ context processor (في التطوير لا تُرسل ترويسة CSP لأن `SECURE_CSP` غير مضبوط).
+- **القوالب:** `nonce="{{ csp_nonce }}"` للسكربتات المضمّنة الأربعة (`review.html` و`dashboard/index.html` و`requests.html` و`settings.html`). لا توجد معالجات أحداث مضمّنة (`onclick=`) ولا سكربتات خارجية.
+- **`settings.html`:** `escapeHtml` تهرّب `&` و`<` و`>` و`"` و`'` بالاستبدال المباشر، بدل `textContent`/`innerHTML` التي لا تهرّب علامات الاقتباس (كانت تكسر `value="..."` في حقل التعديل).
+- **الاختبارات:** فئة `SecurityHeadersTests` (6 اختبارات، حالات الفشل أولاً: `TC-F70` لتهريب الاسم في الصفحة ولدالة `escapeHtml`، وغياب CSP في التطوير، وأن كل `<script>` في القوالب يحمل الـ `nonce`. ثم `TC-S53`: قيم إعدادات الإنتاج، وترويستا HSTS وCSP على خمس صفحات مع تطابق الـ `nonce` بين الترويسة والسكربت ودون `unsafe-inline`).
+- **الفحص اليدوي (`DEBUG=False`):** خادم محلي بملف إعدادات مؤقت خارج المشروع (يعطّل تحويل HTTPS والـ cookies الآمنة فقط للعمل على `http://127.0.0.1`) وقاعدة SQLite مؤقتة ببيانات `seed_demo_data` وحساب طاقم تجريبي، حُذفت كلها بعد الفحص. النتيجة: ترويسة CSP موجودة، ودخول المستفيد وإضافة فرد في `/review/`، ونافذة معاينة الأسرة في `/dashboard/`، ونافذة الطلب في `/dashboard/requests/`، وإضافة قيمة فيها `"` و`'` وفتحها للتعديل في الإعدادات (تظهر كاملة) تعمل كلها دون أي خطأ CSP في الكونسول.
+- **التحقق:** `manage.py check` (0 issues)، و`manage.py check --deploy` بمتغيرات إنتاج وهمية: تحذير واحد متبقٍ `security.W021` (`SECURE_HSTS_PRELOAD`) — مقصود حسب المواصفة 5.6 (دون `preload`، ولا ينطبق على نطاق `*.vercel.app`)، و`manage.py test` على SQLite (Ran 180 tests — OK).
+- **Commit:** `feat(amendment-5): add CSP, one-year HSTS and quote escaping (TASK-36)`
+
 ### [TASK-38 — متابعة] — [تعديل 6] تبسيط ثلاثة نصوص في واجهة المستفيد
 
 - **التاريخ:** 2026-12-29

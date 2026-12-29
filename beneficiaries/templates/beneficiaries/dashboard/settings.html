@@ -357,7 +357,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script>
+<script nonce="{{ csp_nonce }}">
 document.addEventListener("DOMContentLoaded", function () {
     const alertBox = document.getElementById("settings-alert-box");
     const csrfToken = document.querySelector('#csrf-helper-form [name="csrfmiddlewaretoken"]').value;
@@ -374,9 +374,13 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     function escapeHtml(str) {
-        const div = document.createElement("div");
-        div.textContent = str;
-        return div.innerHTML;
+        // Also escape quotes: the result is used inside value="..." attributes (TC-F70).
+        return String(str)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
     }
 
     function buildRowHtml(lookupKey, item) {

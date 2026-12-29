@@ -311,7 +311,7 @@
 <form id="csrf-helper-form" class="hidden">{% csrf_token %}</form>
 {% include "beneficiaries/dashboard/_request_modal.html" %}
 
-<script>
+<script nonce="{{ csp_nonce }}">
 document.addEventListener("DOMContentLoaded", function () {
     const filterForm = document.getElementById("requests-filter-form");
     const searchInput = document.getElementById("search-q");

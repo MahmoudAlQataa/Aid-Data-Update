@@ -572,7 +572,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script>
+<script nonce="{{ csp_nonce }}">
 (function () {
     const isReadonly = {{ is_readonly|yesno:"true,false" }};
 
