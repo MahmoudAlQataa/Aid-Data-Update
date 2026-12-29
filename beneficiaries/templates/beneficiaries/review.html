@@ -132,7 +132,7 @@
     <details class="alert alert-info instructions" id="review-instructions"{% if status_code == "not_submitted" or status_code == "rejected" %} open{% endif %}>
         <summary>كيف تعبّئ الصفحة؟</summary>
         <ol>
-            <li>راجع كل البيانات بتأنٍّ، وصحّح أي خطأ. البيانات الخاطئة قد تؤخر حصولك على المساعدة.</li>
+            <li>راجع كل البيانات بتأنٍّ، وصحّح أي خطأ. البيانات الخاطئة قد تؤخر العملية.</li>
             <li>الخانات التي عليها <strong>*</strong> يجب تعبئتها.</li>
             <li>بعد الانتهاء اضغط <strong>"حفظ وإرسال للمراجعة"</strong> في آخر الصفحة. تعديلاتك تصل للمسؤول ليراجعها.</li>
         </ol>
@@ -372,7 +372,7 @@
                 <button type="button" class="btn btn-primary" id="add-member-btn">+ إضافة فرد</button>
                 {% endif %}
             </div>
-            <p class="hint" id="members-hint">أضف هنا <strong>فقط</strong> من عنده حالة: يتيم، طفل عمره 15 سنة أو أقل، جريح، حالة خاصة، أو شهيد. <strong>لا تُضف</strong> الأبناء الأصحاء الأكبر من 15 سنة، لأنهم محسوبون في "عدد الأفراد".</p>
+            <p class="hint" id="members-hint">أضف هنا <strong>فقط</strong> من عنده حالة: يتيم، طفل عمره 15 سنة أو أقل، جريح، حالة خاصة، أو شهيد. <strong>لا تُضف</strong> الأبناء الأصحاء الأكبر من 15 سنة.</p>
 
             <input type="hidden" name="member_count" id="member_count" value="{{ members|length }}">
 
