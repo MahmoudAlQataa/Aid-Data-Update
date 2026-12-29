@@ -420,7 +420,7 @@
 - **قبل النشر:** `git status` نظيف، و`manage.py test` على SQLite (Ran 180 tests — OK)، ولا ترحيلات ولا متغيرات بيئة جديدة، وكل الملفات المعدّلة داخل `beneficiaries/` و`config/` (مسموحة في `.vercelignore`).
 - **الخطوات:** `git push` إلى `origin/main` بموافقة المستخدم (`c8d3a10..6248ec4`)، ثم شغّل المستخدم `vercel deploy --prod` من طرفيته.
 - **`TC-S54` — فحص الوكيل (طلبات `GET` فقط بموافقة المستخدم):** على `/` و`/dashboard/login/` و`/admin/` و`/admin/login/` و`/review/` و`/dashboard/`: `Strict-Transport-Security: max-age=31536000; includeSubDomains`، و`Content-Security-Policy: script-src 'self'; frame-ancestors 'none'; form-action 'self'`، و`X-Frame-Options: DENY`. `/admin/` و`/admin/login/` ترجعان `404`. `/review/` و`/dashboard/` دون جلسة تحوّلان لصفحة الدخول مع `Cache-Control: ... no-store ...`. و`http://` يحوّل إلى `https://` (`308`).
-- **`TC-S54` — فحص المستخدم:** إغلاق المتصفح يطلب الدخول، وزر الرجوع بعد الخروج، والدخول والحفظ والمراجعة، وعمل النوافذ دون أخطاء CSP. *(بانتظار تأكيد المستخدم.)*
+- **`TC-S54` — فحص المستخدم:** إغلاق المتصفح يطلب الدخول، وزر الرجوع بعد الخروج، والدخول والحفظ والمراجعة، وعمل النوافذ دون أخطاء CSP — فحصها المستخدم وأكّد أن كل شيء يعمل على الإنتاج.
 
 ---
 
