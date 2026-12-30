@@ -4935,7 +4935,7 @@ class DashboardLastUpdatedByTests(TestCase):
 
     def test_tc_f75_no_editor_shows_dash(self):
         content = self._table_html()
-        self.assertIn("<th>آخر تعديل بواسطة</th>", content)
+        self.assertIn("<th>المراجع</th>", content)
         self.assertIn('<td class="last-updated-cell">-</td>', content)
         detail = self.client.get(self.detail_url)
         self.assertEqual(detail.status_code, 200)
