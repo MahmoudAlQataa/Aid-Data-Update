@@ -12,8 +12,6 @@
                 <th>رقم الهوية</th>
                 <th>الاسم</th>
                 <th>الجوال</th>
-                <th>الجوال 2</th>
-                <th>الجنس</th>
                 <th>الحالة الاجتماعية</th>
                 <th>عدد الأفراد</th>
                 <th>هوية الزوج</th>
@@ -29,8 +27,6 @@
                 <td class="ltr-cell">{{ row.family.head_national_id }}</td>
                 <td>{{ row.family.head_full_name|default:"-" }}</td>
                 <td class="ltr-cell">{{ row.family.mobile_1 }}</td>
-                <td class="ltr-cell">{{ row.family.mobile_2|default:"-" }}</td>
-                <td>{{ row.family.head_gender.name_ar|default:"-" }}</td>
                 <td>{{ row.family.marital_status.name_ar|default:"-" }}</td>
                 <td>{{ row.family.family_size|default_if_none:"-" }}</td>
                 <td class="ltr-cell">{{ row.spouse_national_id_display }}</td>
@@ -53,7 +49,7 @@
             </tr>
             {% empty %}
             <tr>
-                <td colspan="12" class="empty-cell">لا توجد سجلات مطابقة لمعايير البحث أو الفلترة.</td>
+                <td colspan="10" class="empty-cell">لا توجد سجلات مطابقة لمعايير البحث أو الفلترة.</td>
             </tr>
             {% endfor %}
         </tbody>
@@ -64,7 +60,7 @@
 <nav class="pagination" aria-label="ترقيم الصفحات">
     {% if page_obj.has_previous %}
     <a
-        href="?page={{ page_obj.previous_page_number }}{% if filters.q %}&q={{ filters.q|urlencode }}{% endif %}{% if filters.request_status %}&request_status={{ filters.request_status|urlencode }}{% endif %}{% if filters.marital_status %}&marital_status={{ filters.marital_status|urlencode }}{% endif %}{% if filters.housing_status %}&housing_status={{ filters.housing_status|urlencode }}{% endif %}{% if filters.gender %}&gender={{ filters.gender|urlencode }}{% endif %}"
+        href="?page={{ page_obj.previous_page_number }}{% if filters.q %}&q={{ filters.q|urlencode }}{% endif %}{% if filters.request_status %}&request_status={{ filters.request_status|urlencode }}{% endif %}{% if filters.marital_status %}&marital_status={{ filters.marital_status|urlencode }}{% endif %}{% if filters.housing_status %}&housing_status={{ filters.housing_status|urlencode }}{% endif %}"
         class="btn btn-secondary btn-sm page-link"
         data-page="{{ page_obj.previous_page_number }}"
     >
@@ -76,7 +72,7 @@
 
     {% if page_obj.has_next %}
     <a
-        href="?page={{ page_obj.next_page_number }}{% if filters.q %}&q={{ filters.q|urlencode }}{% endif %}{% if filters.request_status %}&request_status={{ filters.request_status|urlencode }}{% endif %}{% if filters.marital_status %}&marital_status={{ filters.marital_status|urlencode }}{% endif %}{% if filters.housing_status %}&housing_status={{ filters.housing_status|urlencode }}{% endif %}{% if filters.gender %}&gender={{ filters.gender|urlencode }}{% endif %}"
+        href="?page={{ page_obj.next_page_number }}{% if filters.q %}&q={{ filters.q|urlencode }}{% endif %}{% if filters.request_status %}&request_status={{ filters.request_status|urlencode }}{% endif %}{% if filters.marital_status %}&marital_status={{ filters.marital_status|urlencode }}{% endif %}{% if filters.housing_status %}&housing_status={{ filters.housing_status|urlencode }}{% endif %}"
         class="btn btn-secondary btn-sm page-link"
         data-page="{{ page_obj.next_page_number }}"
     >

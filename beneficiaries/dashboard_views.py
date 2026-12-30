@@ -148,11 +148,9 @@ def _build_dashboard_context(request):
     request_status = request.GET.get("request_status", "").strip()
     marital_status_id = request.GET.get("marital_status", "").strip()
     housing_status_id = request.GET.get("housing_status", "").strip()
-    gender_id = request.GET.get("gender", "").strip()
 
     queryset = (
         Family.objects.select_related(
-            "head_gender",
             "marital_status",
             "housing_status",
             "update_request",
@@ -183,8 +181,6 @@ def _build_dashboard_context(request):
         queryset = queryset.filter(marital_status_id=int(marital_status_id))
     if housing_status_id.isdigit():
         queryset = queryset.filter(housing_status_id=int(housing_status_id))
-    if gender_id.isdigit():
-        queryset = queryset.filter(head_gender_id=int(gender_id))
 
     paginator = Paginator(queryset, DASHBOARD_PAGE_SIZE)
     page_obj = paginator.get_page(request.GET.get("page"))
@@ -212,7 +208,6 @@ def _build_dashboard_context(request):
             "request_status": request_status,
             "marital_status": marital_status_id,
             "housing_status": housing_status_id,
-            "gender": gender_id,
         },
         "genders": Gender.objects.filter(is_active=True),
         "marital_statuses": MaritalStatus.objects.filter(is_active=True),

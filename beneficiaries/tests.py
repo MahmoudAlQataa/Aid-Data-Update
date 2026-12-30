@@ -1129,12 +1129,11 @@ class DashboardTableFilterSearchTests(TestCase):
         self.assertEqual(res_not_sub.context["total_count"], 1)
         self.assertContains(res_not_sub, "800000001")
 
-        # Filter by request_status=pending + marital_status + housing_status + gender + search q
+        # Filter by request_status=pending + marital_status + housing_status + search q
         res_combined = self.client.get(
             f"{self.dashboard_url}?q=ياسر&request_status=pending"
             f"&marital_status={self.marital_widowed.id}"
             f"&housing_status={self.housing_rented.id}"
-            f"&gender={self.gender_female.id}"
         )
         self.assertEqual(res_combined.status_code, 200)
         self.assertEqual(res_combined.context["total_count"], 1)
@@ -4771,3 +4770,126 @@ class SecurityHeadersTests(TestCase):
                     self.assertIn(f"script-src 'self' 'nonce-{nonce}'", csp)
                     self.assertIn(f'<script nonce="{nonce}">', content)
                     self.assertNotIn("<script>", content)
+
+
+class DashboardTableSlimmingTests(TestCase):
+    """Tests for TASK-39 (amendment 7): drop mobile_2/gender columns and the gender filter."""
+
+    def setUp(self):
+        self.client = Client()
+        self.staff_user = get_user_model().objects.create_user(
+            username="slim_admin",
+            password="StrongAdminPassword123!",
+            is_staff=True,
+        )
+        self.gender_male = Gender.objects.get(code="male")
+        self.gender_female = Gender.objects.get(code="female")
+        self.marital_married = MaritalStatus.objects.get(code="married")
+        self.housing_tent = HousingStatus.objects.get(code="tent")
+        self.male_family = Family.objects.create(
+            head_national_id="300003901",
+            head_full_name="سليم وهمي",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0590003901",
+            mobile_2="0560003901",
+            family_size=3,
+            housing_status=self.housing_tent,
+            spouse_national_id="300003911",
+            spouse_full_name="زوجة وهمية",
+        )
+        self.female_family = Family.objects.create(
+            head_national_id="300003902",
+            head_full_name="سلمى وهمية",
+            head_gender=self.gender_female,
+            marital_status=self.marital_married,
+            mobile_1="0590003902",
+            family_size=2,
+            housing_status=self.housing_tent,
+            spouse_national_id="300003912",
+            spouse_full_name="زوج وهمي",
+        )
+        self.dashboard_url = reverse("dashboard_home")
+        self.client.force_login(self.staff_user)
+
+    # --- Failure cases first ---
+
+    def test_tc_f73_gender_param_is_ignored(self):
+        res_all = self.client.get(self.dashboard_url)
+        res_gender = self.client.get(f"{self.dashboard_url}?gender={self.gender_female.id}")
+        res_live = self.client.get(
+            f"{self.dashboard_url}?gender={self.gender_female.id}&partial=1",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(res_all.context["total_count"], 2)
+        self.assertEqual(res_gender.context["total_count"], 2)
+        self.assertEqual(res_live.context["total_count"], 2)
+        self.assertNotIn("gender", res_gender.context["filters"])
+
+    def test_tc_f74_invalid_gender_param_returns_200_unchanged(self):
+        for value in ("abc", "999999"):
+            response = self.client.get(f"{self.dashboard_url}?gender={value}")
+            self.assertEqual(response.status_code, 200, value)
+            self.assertEqual(response.context["total_count"], 2, value)
+
+    # --- Success cases ---
+
+    def test_tc_s57_table_and_filters_drop_mobile2_and_gender(self):
+        response = self.client.get(f"{self.dashboard_url}?partial=1", HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertNotIn("<th>الجوال 2</th>", content)
+        self.assertNotIn("<th>الجنس</th>", content)
+        self.assertNotIn("0560003901", content)
+        self.assertIn("<th>الجوال</th>", content)
+        self.assertIn("300003901", content)
+        self.assertIn('class="btn btn-secondary btn-sm preview-btn"', content)
+
+        page = self.client.get(self.dashboard_url).content.decode()
+        self.assertNotIn('id="filter-gender"', page)
+        self.assertIn('id="filter-request-status"', page)
+        self.assertIn('id="filter-marital-status"', page)
+        self.assertIn('id="filter-housing-status"', page)
+
+        empty = self.client.get(f"{self.dashboard_url}?q=لايوجد").content.decode()
+        self.assertIn('colspan="10"', empty)
+
+        combined = self.client.get(
+            f"{self.dashboard_url}?q=سلمى&marital_status={self.marital_married.id}"
+            f"&housing_status={self.housing_tent.id}"
+        )
+        self.assertEqual(combined.context["total_count"], 1)
+        self.assertContains(combined, "300003902")
+
+    def test_tc_s58_modal_and_form_keep_mobile2_and_gender(self):
+        detail = self.client.get(reverse("dashboard_family_detail", args=[self.male_family.id]))
+        self.assertEqual(detail.status_code, 200)
+        family_json = detail.json()["family"]
+        self.assertEqual(family_json["mobile_2"], "0560003901")
+        self.assertEqual(family_json["head_gender_name"], self.gender_male.name_ar)
+
+        page = self.client.get(self.dashboard_url)
+        self.assertIn(self.gender_female, list(page.context["genders"]))
+        content = page.content.decode()
+        self.assertIn('id="edit-head-gender"', content)
+        self.assertIn('id="edit-mobile-2"', content)
+
+        response = self.client.post(
+            reverse("dashboard_family_update", args=[self.male_family.id]),
+            {
+                "head_national_id": self.male_family.head_national_id,
+                "head_full_name": self.male_family.head_full_name,
+                "head_gender": str(self.gender_female.id),
+                "marital_status": str(self.marital_married.id),
+                "mobile_1": self.male_family.mobile_1,
+                "mobile_2": "0560003999",
+                "family_size": "3",
+                "housing_status": str(self.housing_tent.id),
+                "spouse_national_id": self.male_family.spouse_national_id,
+                "spouse_full_name": self.male_family.spouse_full_name,
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.male_family.refresh_from_db()
+        self.assertEqual(self.male_family.mobile_2, "0560003999")
+        self.assertEqual(self.male_family.head_gender, self.gender_female)
