@@ -502,3 +502,11 @@
 - **التحقق:** `manage.py check` (0 issues)، واختبارات `DashboardLastUpdatedByTests` و`DashboardTableSlimmingTests` (Ran 8 tests — OK). لم تُشغَّل المجموعة كاملة لأن التغيير نص فقط ولا يرد النص القديم في أي اختبار آخر.
 - **المتبقي:** **[موافقة]** `git push` بعد عرض قائمة الملفات (يشمل `TASK-39` و`TASK-40`)، و**[المستخدم]** النشر على Production (لا ترحيلات).
 - **Commit:** `fix(amendment-8): rename the last editor label to "المراجع" (TASK-40)`
+
+### [TASK-39 + TASK-40] — رفع ونشر تعديل 7 وتعديل 8 على Production
+
+- **التاريخ:** 2026-12-30
+- **`git push` (بموافقة المستخدم):** بعد عرض قائمة الملفات (9 ملفات، 5 commits، دون أسرار أو بيانات حقيقية): `7ae21ec..3d3ef34` على `origin/main`.
+- **النشر:** راجع الوكيل `.vercelignore` (كل ملفات الكود المعدّلة داخل `beneficiaries/`، ولا ملفات جديدة تحتاج إضافة). وشغّل المستخدم `vercel deploy --prod` من طرفيته (لا ترحيلات) أثناء استمرار وصول طلبات المستفيدين، لأن التغيير في لوحة المسؤول فقط والجلسات وCSRF لا تتأثر بالنشر.
+- **التحقق:** أكّد المستخدم أن الموقع يعمل وأن التغييرات ظاهرة على الإنتاج.
+- **Commit:** `docs(progress): record the push and deploy of TASK-39 and TASK-40`
