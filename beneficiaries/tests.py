@@ -4852,7 +4852,7 @@ class DashboardTableSlimmingTests(TestCase):
         self.assertIn('id="filter-housing-status"', page)
 
         empty = self.client.get(f"{self.dashboard_url}?q=لايوجد").content.decode()
-        self.assertIn('colspan="10"', empty)
+        self.assertIn('colspan="11"', empty)  # 10 after TASK-39, 11 after TASK-40
 
         combined = self.client.get(
             f"{self.dashboard_url}?q=سلمى&marital_status={self.marital_married.id}"
@@ -4893,3 +4893,136 @@ class DashboardTableSlimmingTests(TestCase):
         self.male_family.refresh_from_db()
         self.assertEqual(self.male_family.mobile_2, "0560003999")
         self.assertEqual(self.male_family.head_gender, self.gender_female)
+
+
+class DashboardLastUpdatedByTests(TestCase):
+    """Tests for TASK-40 (amendment 8): show the last account that edited a family."""
+
+    def setUp(self):
+        self.client = Client()
+        User = get_user_model()
+        self.staff_user = User.objects.create_user(
+            username="editor_demo",
+            password="StrongAdminPassword123!",
+            is_staff=True,
+        )
+        self.gender_male = Gender.objects.get(code="male")
+        self.marital_married = MaritalStatus.objects.get(code="married")
+        self.housing_tent = HousingStatus.objects.get(code="tent")
+        self.family = Family.objects.create(
+            head_national_id="300004001",
+            head_full_name="نادر وهمي",
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1="0590004001",
+            family_size=3,
+            housing_status=self.housing_tent,
+            spouse_national_id="300004011",
+            spouse_full_name="هالة وهمية",
+        )
+        self.dashboard_url = reverse("dashboard_home")
+        self.detail_url = reverse("dashboard_family_detail", args=[self.family.id])
+        self.client.force_login(self.staff_user)
+
+    def _table_html(self):
+        response = self.client.get(
+            f"{self.dashboard_url}?partial=1", HTTP_X_REQUESTED_WITH="XMLHttpRequest"
+        )
+        self.assertEqual(response.status_code, 200)
+        return response.content.decode()
+
+    # --- Failure cases first ---
+
+    def test_tc_f75_no_editor_shows_dash(self):
+        content = self._table_html()
+        self.assertIn("<th>آخر تعديل بواسطة</th>", content)
+        self.assertIn('<td class="last-updated-cell">-</td>', content)
+        detail = self.client.get(self.detail_url)
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.json()["family"]["last_updated_by"], "")
+
+        # Editor account deleted -> SET_NULL -> dash again, no error.
+        other = get_user_model().objects.create_user(username="gone_editor", is_staff=True)
+        self.family.last_updated_by = other
+        self.family.save()
+        other.delete()
+        content = self._table_html()
+        self.assertIn('<td class="last-updated-cell">-</td>', content)
+        self.assertEqual(self.client.get(self.detail_url).json()["family"]["last_updated_by"], "")
+
+        page = self.client.get(self.dashboard_url).content.decode()
+        self.assertIn('id="modal-last-updated-by"', page)
+        self.assertIn('lastUpdatedByEl.textContent = family.last_updated_by || "-";', page)
+        self.assertIn('colspan="11"', self.client.get(f"{self.dashboard_url}?q=لايوجد").content.decode())
+
+    def test_tc_f76_username_markup_is_escaped(self):
+        tricky = get_user_model().objects.create_user(username='<script>"x"', is_staff=True)
+        self.family.last_updated_by = tricky
+        self.family.save()
+        content = self._table_html()
+        self.assertNotIn('<script>"x"', content)
+        self.assertIn("&lt;script&gt;&quot;x&quot;", content)
+        self.assertEqual(
+            self.client.get(self.detail_url).json()["family"]["last_updated_by"], '<script>"x"'
+        )
+
+    # --- Success cases ---
+
+    def test_tc_s59_manual_edit_shows_editor(self):
+        response = self.client.post(
+            reverse("dashboard_family_update", args=[self.family.id]),
+            {
+                "head_national_id": self.family.head_national_id,
+                "head_full_name": "نادر وهمي معدل",
+                "head_gender": str(self.gender_male.id),
+                "marital_status": str(self.marital_married.id),
+                "mobile_1": self.family.mobile_1,
+                "mobile_2": "",
+                "family_size": "3",
+                "housing_status": str(self.housing_tent.id),
+                "spouse_national_id": self.family.spouse_national_id,
+                "spouse_full_name": self.family.spouse_full_name,
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["family"]["last_updated_by"], "editor_demo")
+        self.assertIn('<td class="last-updated-cell">editor_demo</td>', self._table_html())
+        self.assertEqual(self.client.get(self.detail_url).json()["family"]["last_updated_by"], "editor_demo")
+
+    def test_tc_s60_approval_shows_reviewer_and_queries_stay_flat(self):
+        reviewer = get_user_model().objects.create_user(
+            username="reviewer_demo", password="StrongAdminPassword123!", is_staff=True
+        )
+        update_request = UpdateRequest.objects.create(
+            family=self.family,
+            status=UpdateRequest.Status.PENDING,
+            head_full_name=self.family.head_full_name,
+            head_gender=self.gender_male,
+            marital_status=self.marital_married,
+            mobile_1=self.family.mobile_1,
+            family_size=3,
+            housing_status=self.housing_tent,
+            spouse_national_id=self.family.spouse_national_id,
+            spouse_full_name=self.family.spouse_full_name,
+        )
+        self.client.force_login(reviewer)
+        response = self.client.post(reverse("dashboard_request_approve", args=[update_request.id]))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('<td class="last-updated-cell">reviewer_demo</td>', self._table_html())
+        self.assertEqual(self.client.get(self.detail_url).json()["family"]["last_updated_by"], "reviewer_demo")
+
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        with CaptureQueriesContext(connection) as few:
+            self._table_html()
+        for idx in range(5):
+            Family.objects.create(
+                head_national_id=f"30000410{idx}",
+                mobile_1=f"059000410{idx}",
+                last_updated_by=self.staff_user if idx % 2 else reviewer,
+            )
+        with CaptureQueriesContext(connection) as many:
+            content = self._table_html()
+        self.assertIn('<td class="last-updated-cell">editor_demo</td>', content)
+        self.assertEqual(len(few.captured_queries), len(many.captured_queries))

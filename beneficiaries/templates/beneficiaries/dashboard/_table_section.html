@@ -18,6 +18,7 @@
                 <th>اسم الزوج</th>
                 <th>وضع السكن</th>
                 <th>حالة الطلب</th>
+                <th>آخر تعديل بواسطة</th>
                 <th>إجراء</th>
             </tr>
         </thead>
@@ -37,6 +38,7 @@
                         {{ row.status_label }}
                     </span>
                 </td>
+                <td class="last-updated-cell">{{ row.family.last_updated_by.username|default:"-" }}</td>
                 <td>
                     <button
                         type="button"
@@ -49,7 +51,7 @@
             </tr>
             {% empty %}
             <tr>
-                <td colspan="10" class="empty-cell">لا توجد سجلات مطابقة لمعايير البحث أو الفلترة.</td>
+                <td colspan="11" class="empty-cell">لا توجد سجلات مطابقة لمعايير البحث أو الفلترة.</td>
             </tr>
             {% endfor %}
         </tbody>

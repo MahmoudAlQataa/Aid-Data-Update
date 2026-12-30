@@ -84,6 +84,11 @@
         font-size: 0.82rem;
         font-weight: 600;
     }
+    .modal-last-updated {
+        margin-inline-start: 0.5rem;
+        font-size: 0.85rem;
+        color: var(--muted);
+    }
     .status-not_submitted {
         background-color: #f3f4f6;
         color: #374151;
@@ -386,6 +391,8 @@
     const closeBtn = document.getElementById("modal-close-btn");
     const alertBox = document.getElementById("modal-alert-box");
     const statusBadge = document.getElementById("modal-request-status-badge");
+    const lastUpdatedWrapper = document.getElementById("modal-last-updated-wrapper");
+    const lastUpdatedByEl = document.getElementById("modal-last-updated-by");
 
     const readonlyView = document.getElementById("modal-readonly-view");
     const headDetailsEl = document.getElementById("modal-head-details");
@@ -446,6 +453,8 @@
 
         statusBadge.className = `status-badge status-${family.request_status_code}`;
         statusBadge.textContent = family.request_status_label;
+        lastUpdatedWrapper.classList.remove("hidden");
+        lastUpdatedByEl.textContent = family.last_updated_by || "-";
 
         if (family.request_status_code === "pending") {
             btnReviewRequest.classList.remove("hidden");
@@ -631,6 +640,7 @@
         modalTitle.textContent = "إضافة أسرة جديدة";
         btnSaveEdit.textContent = "إضافة الأسرة";
         statusBadge.classList.add("hidden");
+        lastUpdatedWrapper.classList.add("hidden");
         readonlyView.classList.add("hidden");
         deleteConfirmBox.classList.add("hidden");
         populateEditForm({});

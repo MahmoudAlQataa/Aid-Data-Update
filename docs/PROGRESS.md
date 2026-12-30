@@ -479,3 +479,15 @@
 - **لم يُنفَّذ:** معاينة الجدول في المتصفح، لأنها تحتاج دخول طاقم على القاعدة المحلية التي فيها بيانات حقيقية. يتحقق المستخدم من ظهور زر "معاينة" دون تمرير أفقي.
 - **المتبقي:** **[موافقة]** `git push` بعد عرض قائمة الملفات، و**[المستخدم]** النشر على Production (لا ترحيلات).
 - **Commit:** `feat(amendment-7): drop mobile 2 and gender columns and the gender filter from the families table (TASK-39)`
+
+### [TASK-40] — [تعديل 8] عرض اسم آخر حساب عدّل بيانات الأسرة في لوحة المسؤول
+
+- **التاريخ:** 2026-12-30
+- **`dashboard_views.py`:** إضافة `last_updated_by` إلى `select_related` في `_build_dashboard_context` و`dashboard_family_detail_view` واستعلامي إرجاع الأسرة بعد الإضافة والتعديل، وإضافة الحقل `last_updated_by` (اسم المستخدم أو نص فارغ) إلى `_serialize_family_detail`.
+- **`_table_section.html`:** عمود "آخر تعديل بواسطة" يعرض اسم المستخدم أو `-` (تهريب Django الافتراضي)، و`colspan` لسطر "لا توجد سجلات" صار `11`.
+- **`_family_modal.html` و`index.html`:** سطر "آخر تعديل بواسطة" بجانب شارة حالة الطلب، يُعبَّأ بـ `textContent` (و`-` عند الفراغ)، ويُخفى في وضع إضافة أسرة جديدة.
+- **الاختبارات:** فئة `DashboardLastUpdatedByTests` (4 اختبارات بأسماء مستخدمين وهمية، حالات الفشل أولاً: `TC-F75` و`TC-F76` ثم `TC-S59` و`TC-S60`)، ومنها التحقق من أن عدد استعلامات صفحة الجدول لا يزيد بزيادة الأسر. وتحديث توقع `colspan` في اختبار `TC-S57` من `10` إلى `11`.
+- **التحقق:** `manage.py check` (0 issues)، و`makemigrations --check` (No changes detected)، و`manage.py test` على SQLite (Ran 188 tests — OK).
+- **لم يُنفَّذ:** معاينة الجدول والنافذة في المتصفح، لأنها تحتاج دخول طاقم على القاعدة المحلية التي فيها بيانات حقيقية. يتحقق منها المستخدم.
+- **المتبقي:** **[موافقة]** `git push` بعد عرض قائمة الملفات (يشمل `TASK-39`)، و**[المستخدم]** النشر على Production (لا ترحيلات).
+- **Commit:** `feat(amendment-8): show the last account that edited a family in the dashboard (TASK-40)`

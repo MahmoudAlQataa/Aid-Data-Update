@@ -154,6 +154,7 @@ def _build_dashboard_context(request):
             "marital_status",
             "housing_status",
             "update_request",
+            "last_updated_by",
         )
         .order_by("id")
     )
@@ -404,6 +405,7 @@ def _serialize_family_detail(family):
         "request_status_code": status_code,
         "request_status_label": status_label,
         "update_request_id": update_request_id,
+        "last_updated_by": family.last_updated_by.username if family.last_updated_by else "",
         "members": members,
     }
 
@@ -636,6 +638,7 @@ def dashboard_family_create_view(request):
         "spouse_injury_type",
         "spouse_special_case_type",
         "update_request",
+        "last_updated_by",
     ).get(id=created.id)
     return JsonResponse({"ok": True, "family": _serialize_family_detail(created)}, status=201)
 
@@ -653,6 +656,7 @@ def dashboard_family_detail_view(request, family_id):
             "spouse_injury_type",
             "spouse_special_case_type",
             "update_request",
+            "last_updated_by",
         ),
         id=family_id,
     )
@@ -678,6 +682,7 @@ def dashboard_family_update_view(request, family_id):
         "spouse_injury_type",
         "spouse_special_case_type",
         "update_request",
+        "last_updated_by",
     ).get(id=updated.id)
     return JsonResponse({"ok": True, "family": _serialize_family_detail(updated)})
 
