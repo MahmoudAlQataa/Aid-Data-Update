@@ -134,6 +134,50 @@
         padding: 0.8rem 2rem;
         font-size: 1.05rem;
     }
+    /* Amendment 9.5: children confirmation before submit. */
+    .confirm-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem;
+        background-color: rgba(17, 24, 39, 0.55);
+    }
+    .confirm-overlay.hidden {
+        display: none;
+    }
+    .confirm-dialog {
+        width: 100%;
+        max-width: 30rem;
+        background-color: #fff;
+        border-radius: 0.75rem;
+        border-top: 4px solid var(--warning-border);
+        padding: 1.25rem;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    }
+    .confirm-dialog h2 {
+        margin: 0 0 0.75rem;
+        font-size: 1.2rem;
+        color: var(--warning-text);
+    }
+    .confirm-dialog p {
+        margin: 0 0 1.25rem;
+        font-size: 1.1rem;
+        line-height: 1.8;
+        color: #1f2937;
+    }
+    .confirm-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+    }
+    .confirm-actions .btn {
+        flex: 1 1 10rem;
+        padding: 0.75rem 1rem;
+        font-size: 1.05rem;
+    }
 </style>
 {% endblock %}
 
@@ -555,6 +599,21 @@
         </div>
         {% endif %}
     </form>
+
+    {% if not is_readonly %}
+    <div class="confirm-overlay hidden" id="children-confirm" role="dialog" aria-modal="true" aria-labelledby="children-confirm-title" aria-describedby="children-confirm-message">
+        <div class="confirm-dialog">
+            <h2 id="children-confirm-title">تأكيد قبل الإرسال</h2>
+            <p id="children-confirm-message"
+               data-msg-none="لم تُضف أي طفل. إذا كان عندك أطفال عمرهم 15 سنة أو أقل فيجب إضافتهم في قسم أفراد الأسرة."
+               data-msg-some="أضفت X أطفال. تأكد أنك أضفت كل طفل عمره 15 سنة أو أقل."></p>
+            <div class="confirm-actions">
+                <button type="button" class="btn btn-primary" id="children-confirm-continue">متابعة الإرسال</button>
+                <button type="button" class="btn btn-secondary" id="children-confirm-back">رجوع للتعديل</button>
+            </div>
+        </div>
+    </div>
+    {% endif %}
 </div>
 
 {% include "beneficiaries/_public_footer.html" %}
@@ -819,4 +878,73 @@
     }
 })();
 </script>
+{% if not is_readonly %}
+<script nonce="{{ csp_nonce }}">
+// Amendment 9.5: confirm the children cards before submitting (browser only).
+(function () {
+    const form = document.getElementById("review-form");
+    const overlay = document.getElementById("children-confirm");
+    if (!form || !overlay) return;
+    const messageEl = document.getElementById("children-confirm-message");
+    const continueBtn = document.getElementById("children-confirm-continue");
+    const backBtn = document.getElementById("children-confirm-back");
+    let confirmed = false;
+
+    function readCount(id) {
+        const value = parseInt(document.getElementById(id).value, 10);
+        return isNaN(value) || value < 0 ? 0 : value;
+    }
+
+    function countChildCards() {
+        return document.querySelectorAll('#members-container [data-member-card] input[data-name="is_child"]:checked').length;
+    }
+
+    function childrenConfirmMessage(childCards) {
+        if (childCards === 0) return messageEl.getAttribute("data-msg-none");
+        return messageEl.getAttribute("data-msg-some").replace("X", String(childCards));
+    }
+
+    function openChildrenConfirm() {
+        messageEl.textContent = childrenConfirmMessage(countChildCards());
+        continueBtn.disabled = false;
+        overlay.classList.remove("hidden");
+        continueBtn.focus();
+    }
+
+    function closeChildrenConfirm() {
+        overlay.classList.add("hidden");
+    }
+
+    function continueSubmit() {
+        if (confirmed) return;
+        confirmed = true;
+        continueBtn.disabled = true;
+        closeChildrenConfirm();
+        form.submit();
+    }
+
+    function backToEdit() {
+        closeChildrenConfirm();
+        const heading = document.getElementById("members-heading");
+        if (heading) heading.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    form.addEventListener("submit", (event) => {
+        if (confirmed) return;
+        if (readCount("male_children_count") + readCount("female_children_count") > 0) {
+            event.preventDefault();
+            openChildrenConfirm();
+        }
+    });
+    continueBtn.addEventListener("click", continueSubmit);
+    backBtn.addEventListener("click", backToEdit);
+    overlay.addEventListener("click", (event) => {
+        if (event.target === overlay) backToEdit();
+    });
+    document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && !overlay.classList.contains("hidden")) backToEdit();
+    });
+})();
+</script>
+{% endif %}
 {% endblock %}
