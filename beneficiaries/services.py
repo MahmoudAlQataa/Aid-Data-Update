@@ -742,6 +742,37 @@ def parse_and_validate_admin_family(post_data, family=None):
         exclude_family_id=exclude_id,
         strict=False,
     )
+
+    # Amendment 9.6: children counts are optional for the admin (blank -> None),
+    # any value given must be an integer >= 0, and the 9.2 limit applies only when
+    # both counts, family_size and marital_status are all filled.
+    children_counts = {}
+    for field, label in (
+        ("male_children_count", "عدد الأبناء الذكور"),
+        ("female_children_count", "عدد الأبناء الإناث"),
+    ):
+        raw = post_data.get(field, "").strip()
+        children_counts[field] = (
+            _parse_children_count(raw, label, errors, field=field) if raw else None
+        )
+    male_children_count = children_counts["male_children_count"]
+    female_children_count = children_counts["female_children_count"]
+    family_size_value = cleaned_data["family_size"]
+    marital_status_value = cleaned_data["marital_status"]
+    if (
+        male_children_count is not None
+        and female_children_count is not None
+        and family_size_value is not None
+        and marital_status_value is not None
+    ):
+        add_children_limit_error(
+            errors,
+            male_children_count + female_children_count,
+            family_size_value,
+            marital_status_value.code,
+        )
+    cleaned_data["male_children_count"] = male_children_count
+    cleaned_data["female_children_count"] = female_children_count
     return cleaned_data, errors
 
 
