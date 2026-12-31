@@ -2868,7 +2868,8 @@ class ReviewAmendmentsTests(TestCase):
             ),
             (
                 {"male_children_count": "3", "female_children_count": "2"},
-                "عدد الأبناء الذكور والإناث معاً أكبر من عدد الأفراد. صحّح عدد الأفراد أو عدد الأبناء.",
+                "عدد الأبناء لا يشمل الأب والأم. "
+                "إذا كان عدد الأفراد 4 وأنت متزوج، فأكبر عدد للأبناء 2.",
             ),
         ]
         for overrides, message in cases:
@@ -2939,7 +2940,10 @@ class ReviewAmendmentsTests(TestCase):
             with self.subTest(male=male, female=female):
                 response = self.client.post(
                     self.review_url,
-                    self._payload(male_children_count=male, female_children_count=female),
+                    # Married: the limit is family_size - 2 = 4 (amendment 9.2).
+                    self._payload(
+                        family_size="6", male_children_count=male, female_children_count=female
+                    ),
                 )
                 self.assertRedirects(response, self.review_url)
                 req = UpdateRequest.objects.get(family=self.family)

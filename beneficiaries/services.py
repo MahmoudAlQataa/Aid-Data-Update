@@ -748,6 +748,48 @@ def save_admin_family(cleaned_data, family=None, updated_by=None):
     return family
 
 
+MARRIED_MARITAL_CODE = "married"
+
+
+def max_children_allowed(family_size, marital_status_code):
+    """Return the largest allowed male + female children count (amendment 9.2).
+
+    Children never include the head of the family, nor the spouse when married:
+    - married (`MaritalStatus.code == "married"`): `family_size - 2`.
+    - any other status (single, widowed, divorced): `family_size - 1`.
+    The result is never below 0. Shared by /review/ and the admin family form
+    (TASK-46).
+    """
+    reserved = 2 if marital_status_code == MARRIED_MARITAL_CODE else 1
+    return max(0, family_size - reserved)
+
+
+def add_children_limit_error(errors, children_total, family_size, marital_status_code):
+    """Add the amendment 9.2 error to `errors` (field `children_total`) when
+    `children_total` exceeds `max_children_allowed`. Return True if an error was added.
+    """
+    limit = max_children_allowed(family_size, marital_status_code)
+    if children_total <= limit:
+        return False
+    if marital_status_code == MARRIED_MARITAL_CODE:
+        review_message = (
+            "عدد الأبناء لا يشمل الأب والأم. "
+            f"إذا كان عدد الأفراد {family_size} وأنت متزوج، فأكبر عدد للأبناء {limit}."
+        )
+    else:
+        review_message = (
+            "عدد الأبناء لا يشمل رب الأسرة. "
+            f"إذا كان عدد الأفراد {family_size}، فأكبر عدد للأبناء {limit}."
+        )
+    errors.add(
+        f"مجموع عدد الأبناء الذكور والإناث يجب ألا يتجاوز {limit} "
+        "(عدد الأفراد دون رب الأسرة والزوج/ة).",
+        field="children_total",
+        review_message=review_message,
+    )
+    return True
+
+
 def _parse_children_count(raw_value, field_label, errors, field=None):
     raw = (raw_value or "").strip()
     if not raw:
@@ -796,21 +838,20 @@ def parse_and_validate_review_submission(post_data, family):
         female_children_raw, "عدد الأبناء الإناث", errors, field="female_children_count"
     )
     family_size_value = cleaned_data["family_size"]
+    marital_status_value = cleaned_data["marital_status"]
     if (
         male_children_count is not None
         and female_children_count is not None
         and family_size_value is not None
         and family_size_value >= 1
-        and male_children_count + female_children_count > family_size_value
+        and marital_status_value is not None
     ):
-        # Rule replaced by amendment 9.2 (TASK-42).
-        errors.add(
-            "مجموع عدد الأبناء الذكور والإناث يجب ألا يتجاوز عدد الأفراد.",
-            field="children_total",
-            review_message=(
-                "عدد الأبناء الذكور والإناث معاً أكبر من عدد الأفراد. "
-                "صحّح عدد الأفراد أو عدد الأبناء."
-            ),
+        # Amendment 9.2: children exclude the head (and the spouse when married).
+        add_children_limit_error(
+            errors,
+            male_children_count + female_children_count,
+            family_size_value,
+            marital_status_value.code,
         )
     cleaned_data["male_children_count"] = male_children_count
     cleaned_data["female_children_count"] = female_children_count
