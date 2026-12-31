@@ -16,6 +16,7 @@ from .models import (
 )
 from .services import (
     MAX_MEMBER_CARDS,
+    FormErrors,
     beneficiary_lockout_key,
     get_client_ip,
     get_login_lock_error,
@@ -156,11 +157,11 @@ def review_view(request):
         if (update_request is not None and status_code == UpdateRequest.Status.REJECTED)
         else ""
     )
-    errors = []
+    errors = FormErrors(beneficiary=True)
 
     if request.method == "POST":
         if is_readonly:
-            errors = ["لا يمكن تعديل الطلب بعد قبوله واعتماده."]
+            errors.add("لا يمكن تعديل الطلب بعد قبوله واعتماده.")
         else:
             cleaned_data, errors, form_state = parse_and_validate_review_submission(
                 request.POST, family
@@ -183,6 +184,11 @@ def review_view(request):
         "is_readonly": is_readonly,
         "rejection_note": rejection_note,
         "errors": errors,
+        # Amendment 9.1: messages under their fields, member-card errors on each
+        # member (`member.field_errors`), and the rest in the summary.
+        "field_errors": errors.fields,
+        "general_errors": errors.general,
+        "has_field_errors": bool(errors.fields or errors.members),
         "genders": Gender.objects.filter(is_active=True),
         "marital_statuses": MaritalStatus.objects.filter(is_active=True),
         "housing_statuses": HousingStatus.objects.filter(is_active=True),

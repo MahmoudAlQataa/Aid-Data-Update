@@ -34,45 +34,150 @@ MAX_MEMBER_CARDS = 30
 MAX_NAME_LENGTH = 150
 MAX_NOTES_LENGTH = 1000
 
+NATIONAL_ID_HELP = "9 أرقام إنجليزية، دون مسافات أو حروف"
+MOBILE_HELP = "10 أرقام إنجليزية يبدأ بـ 05، دون مسافات أو رموز"
 
-def _check_max_length(value, field_label, max_length, errors):
+
+class FormErrors(list):
+    """Validation errors: a flat list of messages plus their links to form fields.
+
+    The list itself stays the flat list of error texts (the admin dashboard returns it
+    as JSON `{"ok": false, "errors": [...]}`). In beneficiary mode (/review/,
+    docs/PRD.md amendment 9.1) each message uses the wording that tells the
+    beneficiary what to do, and is also linked to its field:
+    - `fields`: field name -> [messages] (field name = the input `name`, or a group
+      key such as `children_total` or `spouse_cases`).
+    - `members`: member card index (0-based) -> {field name -> [messages]}
+      (field name without the `member_N_` prefix, or `statuses` for the card's
+      status checkboxes).
+    - `general`: messages not linked to any field (shown in the summary).
+
+    To add an error to a field, call `errors.add(admin_message, field="name",
+    review_message="...")`, or with `member=index` for a member card field.
+    """
+
+    def __init__(self, beneficiary=False):
+        super().__init__()
+        self.beneficiary = beneficiary
+        self.fields = {}
+        self.members = {}
+        self.general = []
+
+    def add(self, message, field=None, member=None, review_message=None):
+        text = review_message if (self.beneficiary and review_message) else message
+        if member is not None:
+            self.members.setdefault(member, {}).setdefault(field or "statuses", []).append(
+                text
+            )
+            self.append(f"الفرد #{member + 1}: {text}" if self.beneficiary else text)
+        elif field:
+            self.fields.setdefault(field, []).append(text)
+            self.append(text)
+        else:
+            self.general.append(text)
+            self.append(text)
+
+
+def _check_max_length(
+    value, field_label, max_length, errors, field=None, member=None, review_label=None
+):
     if value and len(value) > max_length:
-        errors.append(f"{field_label}: يجب ألا يزيد عن {max_length} حرفاً.")
+        errors.add(
+            f"{field_label}: يجب ألا يزيد عن {max_length} حرفاً.",
+            field=field,
+            member=member,
+            review_message=(
+                f"{review_label or field_label} أطول من المسموح. "
+                f"اختصره إلى {max_length} حرفاً أو أقل."
+            ),
+        )
 
 
-def _parse_date(raw_value, field_label, errors, required=True):
+def _parse_date(
+    raw_value,
+    field_label,
+    errors,
+    required=True,
+    field=None,
+    member=None,
+    review_label=None,
+):
+    review_label = review_label or field_label
     raw = (raw_value or "").strip()
     if not raw:
         if required:
-            errors.append(f"حقل {field_label} إجباري.")
+            errors.add(
+                f"حقل {field_label} إجباري.",
+                field=field,
+                member=member,
+                review_message=f"أدخل {review_label}.",
+            )
         return None
     try:
         parsed = date.fromisoformat(raw)
     except ValueError:
-        errors.append(f"صيغة {field_label} غير صالحة.")
+        errors.add(
+            f"صيغة {field_label} غير صالحة.",
+            field=field,
+            member=member,
+            review_message=f"{review_label} غير مكتمل. أدخل اليوم والشهر والسنة.",
+        )
         return None
     try:
         validate_not_future_date(parsed)
     except ValidationError as exc:
-        errors.append(f"{field_label}: {exc.message}")
+        errors.add(
+            f"{field_label}: {exc.message}",
+            field=field,
+            member=member,
+            review_message=f"{review_label} بعد تاريخ اليوم. أدخل التاريخ الصحيح.",
+        )
         return parsed
     return parsed
 
 
-def _parse_active_lookup(model_cls, raw_id, field_label, required, errors):
+def _parse_active_lookup(
+    model_cls,
+    raw_id,
+    field_label,
+    required,
+    errors,
+    field=None,
+    member=None,
+    review_label=None,
+):
+    review_label = review_label or field_label
     raw = (raw_id or "").strip()
     if not raw:
         if required:
-            errors.append(f"حقل {field_label} إجباري.")
+            errors.add(
+                f"حقل {field_label} إجباري.",
+                field=field,
+                member=member,
+                review_message=f"اختر {review_label} من القائمة.",
+            )
         return None
     try:
         pk = int(raw)
     except ValueError:
-        errors.append(f"قيمة {field_label} غير صالحة.")
+        errors.add(
+            f"قيمة {field_label} غير صالحة.",
+            field=field,
+            member=member,
+            review_message=f"اختر {review_label} من القائمة مرة أخرى.",
+        )
         return None
     obj = model_cls.objects.filter(id=pk, is_active=True).first()
     if obj is None:
-        errors.append(f"القيمة المختارة في {field_label} غير موجودة أو غير مفعّلة.")
+        errors.add(
+            f"القيمة المختارة في {field_label} غير موجودة أو غير مفعّلة.",
+            field=field,
+            member=member,
+            review_message=(
+                f"الخيار المختار في {review_label} لم يعد متاحاً. "
+                f"اختر {review_label} من القائمة مرة أخرى."
+            ),
+        )
         return None
     return obj
 
@@ -91,48 +196,103 @@ def _parse_member_card(post_data, index, errors, seen_national_ids):
     label = f"الفرد #{index + 1}"
 
     if not full_name:
-        errors.append(f"{label}: اسم الفرد إجباري.")
-    _check_max_length(full_name, f"{label} - اسم الفرد", MAX_NAME_LENGTH, errors)
+        errors.add(
+            f"{label}: اسم الفرد إجباري.",
+            field="full_name",
+            member=index,
+            review_message="اكتب اسم الفرد.",
+        )
+    _check_max_length(
+        full_name,
+        f"{label} - اسم الفرد",
+        MAX_NAME_LENGTH,
+        errors,
+        field="full_name",
+        member=index,
+        review_label="اسم الفرد",
+    )
     gender = _parse_active_lookup(
         Gender,
         post_data.get(f"{prefix}gender"),
         f"{label} - الجنس",
         required=True,
         errors=errors,
+        field="gender",
+        member=index,
+        review_label="جنس الفرد",
     )
     try:
         validate_national_id(national_id)
         if national_id in seen_national_ids:
-            errors.append(f"{label}: رقم الهوية {national_id} مكرر داخل نفس الطلب.")
+            errors.add(
+                f"{label}: رقم الهوية {national_id} مكرر داخل نفس الطلب.",
+                field="national_id",
+                member=index,
+                review_message=(
+                    f"رقم الهوية {national_id} مكتوب في بطاقة فرد أخرى. "
+                    "لا تُضف الفرد نفسه مرتين، واحذف البطاقة المكررة."
+                ),
+            )
         else:
             seen_national_ids.add(national_id)
     except ValidationError as exc:
-        errors.append(f"{label}: {exc.message}")
+        errors.add(
+            f"{label}: {exc.message}",
+            field="national_id",
+            member=index,
+            review_message=f"اكتب رقم هوية الفرد صحيحاً: {NATIONAL_ID_HELP}.",
+        )
 
     has_any_status = any([is_orphan, is_child, is_injured, is_special_case, is_martyr])
     if not has_any_status:
-        errors.append(f"{label}: يجب اختيار حالة واحدة على الأقل.")
+        errors.add(
+            f"{label}: يجب اختيار حالة واحدة على الأقل.",
+            field="statuses",
+            member=index,
+            review_message=(
+                "اختر حالة واحدة على الأقل لهذا الفرد (يتيم، طفل، جريح، حالة خاصة، "
+                "شهيد). إذا لم تكن له أي حالة فاحذف بطاقته."
+            ),
+        )
 
     if is_martyr and any([is_orphan, is_child, is_injured, is_special_case]):
-        errors.append(f"{label}: لا يمكن الجمع بين حالة شهيد وأي حالة أخرى.")
+        errors.add(
+            f"{label}: لا يمكن الجمع بين حالة شهيد وأي حالة أخرى.",
+            field="statuses",
+            member=index,
+            review_message="حالة شهيد لا تُجمع مع أي حالة أخرى. اختر شهيد وحده أو ألغِه.",
+        )
 
     birth_date = None
     if is_orphan or is_child:
         birth_date = _parse_date(
-            post_data.get(f"{prefix}birth_date"), f"{label} - تاريخ الميلاد", errors
+            post_data.get(f"{prefix}birth_date"),
+            f"{label} - تاريخ الميلاد",
+            errors,
+            field="birth_date",
+            member=index,
+            review_label="تاريخ ميلاد الفرد",
         )
         if is_child and birth_date is not None:
             try:
                 validate_child_age(birth_date)
             except ValidationError as exc:
-                errors.append(f"{label}: {exc.message}")
+                # Child-age wording is amendment 9.4 (TASK-44).
+                errors.add(
+                    f"{label}: {exc.message}", field="birth_date", member=index
+                )
 
     injury_date = None
     injury_type = None
     injury_notes = ""
     if is_injured:
         injury_date = _parse_date(
-            post_data.get(f"{prefix}injury_date"), f"{label} - تاريخ الإصابة", errors
+            post_data.get(f"{prefix}injury_date"),
+            f"{label} - تاريخ الإصابة",
+            errors,
+            field="injury_date",
+            member=index,
+            review_label="تاريخ الإصابة",
         )
         injury_type = _parse_active_lookup(
             InjuryType,
@@ -140,10 +300,19 @@ def _parse_member_card(post_data, index, errors, seen_national_ids):
             f"{label} - نوع الإصابة",
             required=True,
             errors=errors,
+            field="injury_type",
+            member=index,
+            review_label="نوع الإصابة",
         )
         injury_notes = post_data.get(f"{prefix}injury_notes", "").strip()
         _check_max_length(
-            injury_notes, f"{label} - وصف الإصابة", MAX_NOTES_LENGTH, errors
+            injury_notes,
+            f"{label} - وصف الإصابة",
+            MAX_NOTES_LENGTH,
+            errors,
+            field="injury_notes",
+            member=index,
+            review_label="وصف الإصابة",
         )
 
     martyrdom_date = None
@@ -152,6 +321,9 @@ def _parse_member_card(post_data, index, errors, seen_national_ids):
             post_data.get(f"{prefix}martyrdom_date"),
             f"{label} - تاريخ الاستشهاد",
             errors,
+            field="martyrdom_date",
+            member=index,
+            review_label="تاريخ الاستشهاد",
         )
 
     special_case_type = None
@@ -163,10 +335,19 @@ def _parse_member_card(post_data, index, errors, seen_national_ids):
             f"{label} - نوع الحالة الخاصة",
             required=True,
             errors=errors,
+            field="special_case_type",
+            member=index,
+            review_label="نوع الحالة الخاصة",
         )
         special_case_notes = post_data.get(f"{prefix}special_case_notes", "").strip()
         _check_max_length(
-            special_case_notes, f"{label} - وصف الحالة الخاصة", MAX_NOTES_LENGTH, errors
+            special_case_notes,
+            f"{label} - وصف الحالة الخاصة",
+            MAX_NOTES_LENGTH,
+            errors,
+            field="special_case_notes",
+            member=index,
+            review_label="وصف الحالة الخاصة",
         )
 
     cleaned_member = {
@@ -200,48 +381,71 @@ def _parse_and_validate_family_base(
 ):
     """Validate base family + head + spouse fields and return (cleaned_data, errors, family_size_raw).
 
-    strict=True (beneficiary /review/): all approved required fields are enforced.
+    strict=True (beneficiary /review/): all approved required fields are enforced,
+    and `errors` is a beneficiary-mode FormErrors (field-linked, amendment 9.1).
     strict=False (admin dashboard): only head_national_id and mobile_1 are required;
-    any other value that is provided must still be valid.
+    any other value that is provided must still be valid. Admin messages are unchanged.
     """
-    errors = []
+    errors = FormErrors(beneficiary=strict)
 
     head_national_id = None
     if validate_head_nid:
         head_national_id = post_data.get("head_national_id", "").strip()
         if not head_national_id:
-            errors.append("حقل رقم هوية رب الأسرة إجباري.")
+            errors.add("حقل رقم هوية رب الأسرة إجباري.", field="head_national_id")
         else:
             try:
                 validate_national_id(head_national_id)
             except ValidationError as exc:
-                errors.append(f"رقم هوية رب الأسرة: {exc.message}")
+                errors.add(
+                    f"رقم هوية رب الأسرة: {exc.message}", field="head_national_id"
+                )
             else:
                 dup_qs = Family.objects.filter(head_national_id=head_national_id)
                 if exclude_family_id is not None:
                     dup_qs = dup_qs.exclude(id=exclude_family_id)
                 if dup_qs.exists():
-                    errors.append("رقم هوية رب الأسرة مسجل بالفعل لأسرة أخرى.")
+                    errors.add(
+                        "رقم هوية رب الأسرة مسجل بالفعل لأسرة أخرى.",
+                        field="head_national_id",
+                    )
 
     if post_data.get("head_is_martyr"):
-        errors.append("خيار شهيد غير مدعوم لرب الأسرة.")
+        errors.add("خيار شهيد غير مدعوم لرب الأسرة.")
 
     head_full_name = post_data.get("head_full_name", "").strip()
     if not head_full_name:
         if strict:
-            errors.append("حقل اسم رب الأسرة رباعي إجباري.")
+            errors.add(
+                "حقل اسم رب الأسرة رباعي إجباري.",
+                field="head_full_name",
+                review_message="اكتب اسم رب الأسرة رباعياً (الاسم واسم الأب والجد والعائلة).",
+            )
         else:
             head_full_name = None
-    _check_max_length(head_full_name, "اسم رب الأسرة رباعي", MAX_NAME_LENGTH, errors)
+    _check_max_length(
+        head_full_name,
+        "اسم رب الأسرة رباعي",
+        MAX_NAME_LENGTH,
+        errors,
+        field="head_full_name",
+        review_label="اسم رب الأسرة",
+    )
 
     head_gender = _parse_active_lookup(
-        Gender, post_data.get("head_gender"), "الجنس", required=strict, errors=errors
+        Gender,
+        post_data.get("head_gender"),
+        "الجنس",
+        required=strict,
+        errors=errors,
+        field="head_gender",
     )
     head_birth_date = _parse_date(
         post_data.get("head_birth_date"),
         "تاريخ ميلاد رب الأسرة",
         errors,
         required=strict,
+        field="head_birth_date",
     )
     marital_status = _parse_active_lookup(
         MaritalStatus,
@@ -249,6 +453,7 @@ def _parse_and_validate_family_base(
         "الحالة الاجتماعية",
         required=strict,
         errors=errors,
+        field="marital_status",
     )
     housing_status = _parse_active_lookup(
         HousingStatus,
@@ -256,16 +461,25 @@ def _parse_and_validate_family_base(
         "وضع السكن",
         required=strict,
         errors=errors,
+        field="housing_status",
     )
 
     mobile_1 = post_data.get("mobile_1", "").strip()
     if not mobile_1:
-        errors.append("حقل رقم الجوال 1 إجباري.")
+        errors.add(
+            "حقل رقم الجوال 1 إجباري.",
+            field="mobile_1",
+            review_message=f"اكتب رقم الجوال 1 ({MOBILE_HELP}).",
+        )
     else:
         try:
             validate_mobile_number(mobile_1)
         except ValidationError as exc:
-            errors.append(f"رقم الجوال 1: {exc.message}")
+            errors.add(
+                f"رقم الجوال 1: {exc.message}",
+                field="mobile_1",
+                review_message=f"اكتب رقم الجوال 1 صحيحاً: {MOBILE_HELP}.",
+            )
 
     mobile_2_raw = post_data.get("mobile_2", "").strip()
     mobile_2 = mobile_2_raw or None
@@ -273,20 +487,39 @@ def _parse_and_validate_family_base(
         try:
             validate_mobile_number(mobile_2)
         except ValidationError as exc:
-            errors.append(f"رقم الجوال 2: {exc.message}")
+            errors.add(
+                f"رقم الجوال 2: {exc.message}",
+                field="mobile_2",
+                review_message=f"اكتب رقم الجوال 2 صحيحاً: {MOBILE_HELP}، أو اتركه فارغاً.",
+            )
 
     family_size_raw = post_data.get("family_size", "").strip()
     family_size = None
     if not family_size_raw:
         if strict:
-            errors.append("حقل عدد الأفراد إجباري.")
+            errors.add(
+                "حقل عدد الأفراد إجباري.",
+                field="family_size",
+                review_message="اكتب عدد أفراد الأسرة كلهم، ومعهم رب الأسرة والزوج/ة.",
+            )
     else:
         try:
             family_size = int(family_size_raw)
             if family_size < 1:
-                errors.append("عدد الأفراد يجب أن يكون رقماً صحيحاً موجباً (1 فأكثر).")
+                errors.add(
+                    "عدد الأفراد يجب أن يكون رقماً صحيحاً موجباً (1 فأكثر).",
+                    field="family_size",
+                    review_message=(
+                        "عدد الأفراد يكون 1 أو أكثر. اكتب عدد أفراد الأسرة كلهم، "
+                        "ومعهم رب الأسرة والزوج/ة."
+                    ),
+                )
         except ValueError:
-            errors.append("عدد الأفراد يجب أن يكون رقماً صحيحاً.")
+            errors.add(
+                "عدد الأفراد يجب أن يكون رقماً صحيحاً.",
+                field="family_size",
+                review_message="اكتب عدد الأفراد رقماً صحيحاً بالأرقام الإنجليزية، مثل 5.",
+            )
 
     head_is_injured = bool(post_data.get("head_is_injured"))
     head_injury_date = None
@@ -298,6 +531,7 @@ def _parse_and_validate_family_base(
             "تاريخ إصابة رب الأسرة",
             errors,
             required=strict,
+            field="head_injury_date",
         )
         head_injury_type = _parse_active_lookup(
             InjuryType,
@@ -305,10 +539,15 @@ def _parse_and_validate_family_base(
             "نوع إصابة رب الأسرة",
             required=strict,
             errors=errors,
+            field="head_injury_type",
         )
         head_injury_notes = post_data.get("head_injury_notes", "").strip()
         _check_max_length(
-            head_injury_notes, "وصف إصابة رب الأسرة", MAX_NOTES_LENGTH, errors
+            head_injury_notes,
+            "وصف إصابة رب الأسرة",
+            MAX_NOTES_LENGTH,
+            errors,
+            field="head_injury_notes",
         )
 
     head_is_special_case = bool(post_data.get("head_is_special_case"))
@@ -321,6 +560,7 @@ def _parse_and_validate_family_base(
             "نوع الحالة الخاصة لرب الأسرة",
             required=strict,
             errors=errors,
+            field="head_special_case_type",
         )
         head_special_case_notes = post_data.get("head_special_case_notes", "").strip()
         _check_max_length(
@@ -328,6 +568,7 @@ def _parse_and_validate_family_base(
             "وصف الحالة الخاصة لرب الأسرة",
             MAX_NOTES_LENGTH,
             errors,
+            field="head_special_case_notes",
         )
 
     # Spouse conditional fields
@@ -352,15 +593,33 @@ def _parse_and_validate_family_base(
         spouse_required = strict and marital_code in ("married", "widowed")
         if not spouse_nid_raw:
             if spouse_required:
-                errors.append("حقل رقم هوية الزوج/الزوجة إجباري.")
+                errors.add(
+                    "حقل رقم هوية الزوج/الزوجة إجباري.",
+                    field="spouse_national_id",
+                    review_message=f"اكتب رقم هوية الزوج/الزوجة ({NATIONAL_ID_HELP}).",
+                )
         else:
             try:
                 validate_national_id(spouse_nid_raw)
             except ValidationError as exc:
-                errors.append(f"رقم هوية الزوج/الزوجة: {exc.message}")
+                errors.add(
+                    f"رقم هوية الزوج/الزوجة: {exc.message}",
+                    field="spouse_national_id",
+                    review_message=f"اكتب رقم هوية الزوج/الزوجة صحيحاً: {NATIONAL_ID_HELP}.",
+                )
         if spouse_required and not spouse_full_name:
-            errors.append("حقل اسم الزوج/الزوجة إجباري.")
-        _check_max_length(spouse_full_name, "اسم الزوج/الزوجة", MAX_NAME_LENGTH, errors)
+            errors.add(
+                "حقل اسم الزوج/الزوجة إجباري.",
+                field="spouse_full_name",
+                review_message="اكتب اسم الزوج/الزوجة.",
+            )
+        _check_max_length(
+            spouse_full_name,
+            "اسم الزوج/الزوجة",
+            MAX_NAME_LENGTH,
+            errors,
+            field="spouse_full_name",
+        )
         spouse_national_id = spouse_nid_raw or None
 
         spouse_is_injured = bool(post_data.get("spouse_is_injured"))
@@ -368,8 +627,13 @@ def _parse_and_validate_family_base(
         spouse_is_special_case = bool(post_data.get("spouse_is_special_case"))
 
         if spouse_is_martyr and (spouse_is_injured or spouse_is_special_case):
-            errors.append(
-                "الزوج/الزوجة: لا يمكن الجمع بين حالة شهيد وحالة جريح أو حالة خاصة."
+            errors.add(
+                "الزوج/الزوجة: لا يمكن الجمع بين حالة شهيد وحالة جريح أو حالة خاصة.",
+                field="spouse_cases",
+                review_message=(
+                    "حالة شهيد لا تُجمع مع جريح أو حالة خاصة للزوج/الزوجة. "
+                    "اختر شهيد وحده أو ألغِه."
+                ),
             )
 
         if spouse_is_injured:
@@ -378,6 +642,7 @@ def _parse_and_validate_family_base(
                 "تاريخ إصابة الزوج/الزوجة",
                 errors,
                 required=strict,
+                field="spouse_injury_date",
             )
             spouse_injury_type = _parse_active_lookup(
                 InjuryType,
@@ -385,10 +650,15 @@ def _parse_and_validate_family_base(
                 "نوع إصابة الزوج/الزوجة",
                 required=strict,
                 errors=errors,
+                field="spouse_injury_type",
             )
             spouse_injury_notes = post_data.get("spouse_injury_notes", "").strip()
             _check_max_length(
-                spouse_injury_notes, "وصف إصابة الزوج/الزوجة", MAX_NOTES_LENGTH, errors
+                spouse_injury_notes,
+                "وصف إصابة الزوج/الزوجة",
+                MAX_NOTES_LENGTH,
+                errors,
+                field="spouse_injury_notes",
             )
         if spouse_is_martyr:
             spouse_martyrdom_date = _parse_date(
@@ -396,6 +666,7 @@ def _parse_and_validate_family_base(
                 "تاريخ استشهاد الزوج/الزوجة",
                 errors,
                 required=strict,
+                field="spouse_martyrdom_date",
             )
         if spouse_is_special_case:
             spouse_special_case_type = _parse_active_lookup(
@@ -404,6 +675,7 @@ def _parse_and_validate_family_base(
                 "نوع الحالة الخاصة للزوج/الزوجة",
                 required=strict,
                 errors=errors,
+                field="spouse_special_case_type",
             )
             spouse_special_case_notes = post_data.get(
                 "spouse_special_case_notes", ""
@@ -413,6 +685,7 @@ def _parse_and_validate_family_base(
                 "وصف الحالة الخاصة للزوج/الزوجة",
                 MAX_NOTES_LENGTH,
                 errors,
+                field="spouse_special_case_notes",
             )
 
     cleaned_data = {
@@ -475,24 +748,40 @@ def save_admin_family(cleaned_data, family=None, updated_by=None):
     return family
 
 
-def _parse_children_count(raw_value, field_label, errors):
+def _parse_children_count(raw_value, field_label, errors, field=None):
     raw = (raw_value or "").strip()
     if not raw:
-        errors.append(f"حقل {field_label} إجباري.")
+        errors.add(
+            f"حقل {field_label} إجباري.",
+            field=field,
+            review_message=f"اكتب {field_label}، واكتب 0 إذا لم يوجد.",
+        )
         return None
     try:
         value = int(raw)
     except ValueError:
-        errors.append(f"{field_label} يجب أن يكون رقماً صحيحاً.")
+        errors.add(
+            f"{field_label} يجب أن يكون رقماً صحيحاً.",
+            field=field,
+            review_message=f"اكتب {field_label} رقماً صحيحاً بالأرقام الإنجليزية، مثل 0 أو 3.",
+        )
         return None
     if value < 0:
-        errors.append(f"{field_label} يجب أن يكون صفراً أو أكثر.")
+        errors.add(
+            f"{field_label} يجب أن يكون صفراً أو أكثر.",
+            field=field,
+            review_message=f"{field_label} لا يكون سالباً. اكتب 0 أو أكثر.",
+        )
         return None
     return value
 
 
 def parse_and_validate_review_submission(post_data, family):
-    """Validate full review form submission and return (cleaned_data, errors, form_state)."""
+    """Validate full review form submission and return (cleaned_data, errors, form_state).
+
+    `errors` is a beneficiary-mode FormErrors: a flat list of messages, plus
+    `errors.fields`, `errors.members` and `errors.general` (amendment 9.1).
+    """
     cleaned_data, errors, family_size_raw = _parse_and_validate_family_base(
         post_data, validate_head_nid=False
     )
@@ -501,10 +790,10 @@ def parse_and_validate_review_submission(post_data, family):
     male_children_raw = post_data.get("male_children_count", "").strip()
     female_children_raw = post_data.get("female_children_count", "").strip()
     male_children_count = _parse_children_count(
-        male_children_raw, "عدد الأبناء الذكور", errors
+        male_children_raw, "عدد الأبناء الذكور", errors, field="male_children_count"
     )
     female_children_count = _parse_children_count(
-        female_children_raw, "عدد الأبناء الإناث", errors
+        female_children_raw, "عدد الأبناء الإناث", errors, field="female_children_count"
     )
     family_size_value = cleaned_data["family_size"]
     if (
@@ -514,8 +803,14 @@ def parse_and_validate_review_submission(post_data, family):
         and family_size_value >= 1
         and male_children_count + female_children_count > family_size_value
     ):
-        errors.append(
-            "مجموع عدد الأبناء الذكور والإناث يجب ألا يتجاوز عدد الأفراد."
+        # Rule replaced by amendment 9.2 (TASK-42).
+        errors.add(
+            "مجموع عدد الأبناء الذكور والإناث يجب ألا يتجاوز عدد الأفراد.",
+            field="children_total",
+            review_message=(
+                "عدد الأبناء الذكور والإناث معاً أكبر من عدد الأفراد. "
+                "صحّح عدد الأفراد أو عدد الأبناء."
+            ),
         )
     cleaned_data["male_children_count"] = male_children_count
     cleaned_data["female_children_count"] = female_children_count
@@ -526,11 +821,14 @@ def parse_and_validate_review_submission(post_data, family):
         member_count = max(0, int(member_count_raw))
     except ValueError:
         member_count = 0
-        errors.append("عدد بطاقات الأفراد غير صالح.")
+        errors.add(
+            "عدد بطاقات الأفراد غير صالح.",
+            review_message="حدث خطأ في بطاقات الأفراد. حدّث الصفحة ثم أضف الأفراد من جديد.",
+        )
     if member_count > MAX_MEMBER_CARDS:
         # Rejected before parsing any card, so a huge count cannot load the server.
         member_count = 0
-        errors.append(f"لا يمكن إضافة أكثر من {MAX_MEMBER_CARDS} فرداً في الطلب.")
+        errors.add(f"لا يمكن إضافة أكثر من {MAX_MEMBER_CARDS} فرداً في الطلب.")
 
     cleaned_members = []
     member_namespaces = []
@@ -596,6 +894,9 @@ def parse_and_validate_review_submission(post_data, family):
         ),
         spouse_special_case_notes=cleaned_data["spouse_special_case_notes"],
     )
+    # Link member-card errors to their cards for /review/ (added after all checks).
+    for idx, ns_member in enumerate(member_namespaces):
+        ns_member.field_errors = errors.members.get(idx, {})
     form_state = {"source": source_ns, "members": member_namespaces}
     return cleaned_data, errors, form_state
 
