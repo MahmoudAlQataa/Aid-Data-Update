@@ -182,6 +182,13 @@ def _parse_active_lookup(
     return obj
 
 
+# Child-age message in the beneficiary review (docs/PRD.md amendment 9.4).
+CHILD_AGE_REVIEW_MESSAGE = (
+    "هذا الفرد عمره أكبر من 15 سنة، فلا يُختار له طفل. "
+    "إذا كان عنده حالة أخرى اخترها، وإلا احذف بطاقته."
+)
+
+
 def _parse_member_card(post_data, index, errors, seen_national_ids):
     prefix = f"member_{index}_"
     full_name = post_data.get(f"{prefix}full_name", "").strip()
@@ -277,9 +284,14 @@ def _parse_member_card(post_data, index, errors, seen_national_ids):
             try:
                 validate_child_age(birth_date)
             except ValidationError as exc:
-                # Child-age wording is amendment 9.4 (TASK-44).
+                # A future birth date already has its own message from _parse_date;
+                # the amendment 9.4 wording is only for a child older than 15.
+                is_future = birth_date > timezone.localdate()
                 errors.add(
-                    f"{label}: {exc.message}", field="birth_date", member=index
+                    f"{label}: {exc.message}",
+                    field="birth_date",
+                    member=index,
+                    review_message=None if is_future else CHILD_AGE_REVIEW_MESSAGE,
                 )
 
     injury_date = None

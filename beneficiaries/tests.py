@@ -627,7 +627,7 @@ class ReviewSubmitTests(TestCase):
         response = self.client.post(self.review_url, payload)
         self.assertEqual(response.status_code, 200)
         self.assertFalse(UpdateRequest.objects.filter(family=self.family).exists())
-        self.assertContains(response, "عمر الطفل يجب أن يكون 15 سنة أو أقل")
+        self.assertContains(response, "هذا الفرد عمره أكبر من 15 سنة، فلا يُختار له طفل.")
         self.assertContains(response, "مكتوب في بطاقة فرد أخرى")
 
     def test_tc_f23_approved_request_cannot_be_modified(self):
