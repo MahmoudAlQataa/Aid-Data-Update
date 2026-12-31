@@ -638,7 +638,25 @@ def _parse_and_validate_family_base(
         spouse_is_martyr = bool(post_data.get("spouse_is_martyr"))
         spouse_is_special_case = bool(post_data.get("spouse_is_special_case"))
 
-        if spouse_is_martyr and (spouse_is_injured or spouse_is_special_case):
+        # Amendment 9.3: a widowed head's spouse is deceased, so the spouse cannot be
+        # injured or a special case (martyr stays allowed, or none for a natural death).
+        if marital_code == WIDOWED_MARITAL_CODE and (
+            spouse_is_injured or spouse_is_special_case
+        ):
+            errors.add(
+                "الزوج/الزوجة: لا يمكن اختيار جريح أو حالة خاصة عندما تكون الحالة "
+                "الاجتماعية أرمل/ة.",
+                field="spouse_cases",
+                review_message=(
+                    "الحالة الاجتماعية أرمل/ة تعني أن الزوج/الزوجة متوفى، "
+                    "فألغِ اختيار جريح وحالة خاصة. اترك شهيد مختاراً، "
+                    "أو ألغِه إذا كانت الوفاة طبيعية."
+                ),
+            )
+            # Skip the dependent injury/special fields: they must be cleared, not filled.
+            spouse_is_injured = False
+            spouse_is_special_case = False
+        elif spouse_is_martyr and (spouse_is_injured or spouse_is_special_case):
             errors.add(
                 "الزوج/الزوجة: لا يمكن الجمع بين حالة شهيد وحالة جريح أو حالة خاصة.",
                 field="spouse_cases",
@@ -792,6 +810,7 @@ def save_admin_family(cleaned_data, family=None, updated_by=None):
 
 
 MARRIED_MARITAL_CODE = "married"
+WIDOWED_MARITAL_CODE = "widowed"
 
 
 def max_children_allowed(family_size, marital_status_code):

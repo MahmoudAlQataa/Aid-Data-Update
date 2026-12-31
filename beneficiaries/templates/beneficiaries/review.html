@@ -401,7 +401,7 @@
             </div>
 
             <div class="checkbox-row">
-                <label class="checkbox-label">
+                <label class="checkbox-label" id="spouse_injured_option">
                     <input type="checkbox" id="spouse_is_injured" name="spouse_is_injured" {% if source.spouse_is_injured %}checked{% endif %} {% if is_readonly %}disabled{% endif %}>
                     جريح
                 </label>
@@ -409,7 +409,7 @@
                     <input type="checkbox" id="spouse_is_martyr" name="spouse_is_martyr" {% if source.spouse_is_martyr %}checked{% endif %} {% if is_readonly %}disabled{% endif %}>
                     شهيد
                 </label>
-                <label class="checkbox-label">
+                <label class="checkbox-label" id="spouse_special_option">
                     <input type="checkbox" id="spouse_is_special_case" name="spouse_is_special_case" {% if source.spouse_is_special_case %}checked{% endif %} {% if is_readonly %}disabled{% endif %}>
                     حالة خاصة
                 </label>
@@ -748,6 +748,28 @@
         toggleBox(spouseSpecialBox, spouseSpecial.checked);
     }
 
+    // Amendment 9.3: a widowed head's spouse is deceased, so hide the injured and
+    // special case options, uncheck them and clear their fields (also on page load,
+    // for a saved request from before this rule). Martyr stays and can be unchecked.
+    const spouseInjuredOption = document.getElementById("spouse_injured_option");
+    const spouseSpecialOption = document.getElementById("spouse_special_option");
+
+    function syncSpouseCasesForWidowed(code) {
+        if (isReadonly) return;
+        const widowed = code === "widowed";
+        toggleBox(spouseInjuredOption, !widowed);
+        toggleBox(spouseSpecialOption, !widowed);
+        if (widowed) {
+            spouseInjured.checked = false;
+            spouseSpecial.checked = false;
+            [spouseInjuryBox, spouseSpecialBox].forEach((box) => {
+                box.querySelectorAll("input, select, textarea").forEach((el) => {
+                    el.value = "";
+                });
+            });
+        }
+    }
+
     function syncMaritalStatus(autoCheckWidowed) {
         const selectedOption = maritalSelect.options[maritalSelect.selectedIndex];
         const code = selectedOption ? selectedOption.getAttribute("data-code") : "";
@@ -757,6 +779,7 @@
         if (code === "widowed" && autoCheckWidowed && !isReadonly) {
             spouseMartyr.checked = true;
         }
+        syncSpouseCasesForWidowed(code);
         syncSpouseCases();
     }
 

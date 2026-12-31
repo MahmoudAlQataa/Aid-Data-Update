@@ -573,9 +573,7 @@
         const spouseInjuredEl = document.getElementById("edit-spouse-is-injured");
         const spouseSpecialEl = document.getElementById("edit-spouse-is-special-case");
 
-        if (maritalCode === "widowed" && !spouseMartyrEl.checked) {
-            spouseMartyrEl.checked = true;
-        }
+        syncSpouseCasesForWidowed(maritalCode);
         if (spouseMartyrEl.checked) {
             spouseInjuredEl.checked = false;
             spouseSpecialEl.checked = false;
@@ -589,6 +587,24 @@
         document.getElementById("edit-spouse-martyr-fields").classList.toggle("hidden", !spouseMartyrEl.checked);
         document.getElementById("edit-spouse-injury-fields").classList.toggle("hidden", !spouseInjuredEl.checked);
         document.getElementById("edit-spouse-special-fields").classList.toggle("hidden", !spouseSpecialEl.checked);
+    }
+
+    // Amendment 9.3: a widowed head's spouse is deceased, so hide the injured and
+    // special case options, uncheck them and clear their fields (also when the edit
+    // form is filled with saved data). Martyr is checked when the status changes to
+    // widowed, and can be unchecked (natural death).
+    function syncSpouseCasesForWidowed(maritalCode) {
+        const widowed = maritalCode === "widowed";
+        document.getElementById("edit-spouse-injured-option").classList.toggle("hidden", widowed);
+        document.getElementById("edit-spouse-special-option").classList.toggle("hidden", widowed);
+        if (!widowed) return;
+        document.getElementById("edit-spouse-is-injured").checked = false;
+        document.getElementById("edit-spouse-is-special-case").checked = false;
+        ["edit-spouse-injury-fields", "edit-spouse-special-fields"].forEach((boxId) => {
+            document.getElementById(boxId).querySelectorAll("input, select, textarea").forEach((el) => {
+                el.value = "";
+            });
+        });
     }
 
     function populateEditForm(family) {
@@ -706,6 +722,14 @@
         "edit-spouse-is-special-case",
     ].forEach((id) => {
         document.getElementById(id).addEventListener("change", syncEditConditionals);
+    });
+
+    document.getElementById("edit-marital-status").addEventListener("change", function () {
+        const selectedOption = this.options[this.selectedIndex];
+        if (selectedOption && selectedOption.getAttribute("data-code") === "widowed") {
+            document.getElementById("edit-spouse-is-martyr").checked = true;
+            syncEditConditionals();
+        }
     });
 
     editForm.addEventListener("submit", function (event) {
