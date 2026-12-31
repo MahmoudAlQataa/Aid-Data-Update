@@ -112,6 +112,19 @@
     .member-card.has-errors {
         border-color: var(--danger);
     }
+    .members-section-header {
+        flex-wrap: wrap;
+        gap: 0.75rem;
+    }
+    .members-heading {
+        margin: 0;
+        border: none;
+        padding: 0;
+        flex: 1 1 18rem;
+        font-size: 1.3rem;
+        line-height: 1.8;
+        color: #1f2937;
+    }
     .submit-bar {
         display: flex;
         justify-content: flex-end;
@@ -410,13 +423,13 @@
         </section>
 
         <section class="card">
-            <div class="member-card-header">
-                <h2 class="section-title" style="margin: 0; border: none; padding: 0;">أفراد الأسرة ذوو الحالات</h2>
+            <div class="member-card-header members-section-header">
+                <h2 class="section-title members-heading" id="members-heading">أضف هنا: كل طفل عمره 15 سنة أو أقل، وكل يتيم أو جريح أو شهيد أو حالة خاصة.</h2>
                 {% if not is_readonly %}
                 <button type="button" class="btn btn-primary" id="add-member-btn">+ إضافة فرد</button>
                 {% endif %}
             </div>
-            <p class="hint" id="members-hint">أضف هنا <strong>فقط</strong> من عنده حالة: يتيم، طفل عمره 15 سنة أو أقل، جريح، حالة خاصة، أو شهيد. <strong>لا تُضف</strong> الأبناء الأصحاء الأكبر من 15 سنة.</p>
+            <p class="hint" id="members-hint"><strong>لا تُضف</strong> الأبناء الأصحاء الأكبر من 15 سنة.</p>
 
             <input type="hidden" name="member_count" id="member_count" value="{{ members|length }}">
 
