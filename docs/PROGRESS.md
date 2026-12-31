@@ -591,3 +591,15 @@
 - **التحقق:** `manage.py check` و`makemigrations --check` نظيفان، و`manage.py test` على الفرع (Ran 231 tests — OK).
 - **للمعاينة اليدوية:** تعبئة الحقلين عند التعديل وفراغهما عند الإضافة، ورسالة الحد لأسرة متزوجة من 4 أفراد مع `2 + 1` أبناء.
 - **Commit:** `feat(amendment-9): add children counts to the admin add/edit family form (TASK-46)`
+
+### [TASK-47] — [تعديل 9.7] إعادة فتح طلب مقبول
+
+- **التاريخ:** 2026-12-31
+- **التنفيذ:** متوازٍ في worktree على الفرع `amend9/task-47` (commit `da20f11`)، ودُمج أولاً بـ `--no-ff` (`b853948`)، ووُثِّق بعد `TASK-46` حسب قاعدة التوثيق بالتسلسل.
+- **`services.py`:** `reopen_update_request(update_request, reviewer, note)` بعد `reject_update_request` داخل `@transaction.atomic` مع `select_for_update`: تقبل `approved` فقط، والملاحظة إجبارية بعد إزالة المسافات (1000 حرف كحد أقصى)، وتغيّر الحالة إلى `rejected` وتحفظ `rejection_note` و`reviewed_by` و`reviewed_at`. بيانات `Family` وأفرادها لا تتغير.
+- **`dashboard_views.py` و`urls.py`:** `dashboard_request_reopen_view` (`@staff_required` و`@require_POST`) على المسار `dashboard/requests/<id>/reopen/` باسم `dashboard_request_reopen`، يقرأ الحقل `reopen_note` ويرد بـ JSON كمسار الرفض.
+- **`_request_modal.html` و`requests.html`:** زر "إعادة فتح الطلب" للطلبات المقبولة فقط، مع صندوق ملاحظة (`maxlength=1000`) وتأكيد وإلغاء.
+- **الاختبارات:** `beneficiaries/test_amend9_task47.py` (7 اختبارات، `TC-F85` و`TC-F86` ثم `TC-S69` و`TC-S70`). سلوك المستفيد بعد إعادة الفتح يعمل بمسار الرفض الحالي دون تغيير في `views.py`.
+- **التحقق:** `manage.py check` و`makemigrations --check` نظيفان، و`manage.py test` على الفرع (Ran 195 tests — OK)، وبعد دمجه مع `TASK-41` (Ran 206 tests — OK).
+- **الاختبار اليدوي:** نجح في المتصفح (الظهور للمقبول فقط، ورفض الملاحظة الفارغة والطويلة، والانتقال لتبويب المرفوضة، ورؤية المستفيد للملاحظة وإعادة الإرسال). رسالة الملاحظة الفارغة تظهر أعلى النافذة خارج المنطقة الظاهرة، وهي ضمن `TASK-49`.
+- **Commit:** `feat(amendment-9): reopen an approved request (TASK-47)`
