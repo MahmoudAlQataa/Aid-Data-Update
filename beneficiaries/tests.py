@@ -628,7 +628,7 @@ class ReviewSubmitTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(UpdateRequest.objects.filter(family=self.family).exists())
         self.assertContains(response, "عمر الطفل يجب أن يكون 15 سنة أو أقل")
-        self.assertContains(response, "مكرر داخل نفس الطلب")
+        self.assertContains(response, "مكتوب في بطاقة فرد أخرى")
 
     def test_tc_f23_approved_request_cannot_be_modified(self):
         UpdateRequest.objects.create(
@@ -660,7 +660,7 @@ class ReviewSubmitTests(TestCase):
         )
         res1 = self.client.post(self.review_url, payload1)
         self.assertEqual(res1.status_code, 200)
-        self.assertContains(res1, "حقل نوع إصابة رب الأسرة إجباري.")
+        self.assertContains(res1, "اختر نوع إصابة رب الأسرة من القائمة.")
 
         # Member injured without injury_type -> fails
         payload2 = self._base_payload(
@@ -674,7 +674,7 @@ class ReviewSubmitTests(TestCase):
         )
         res2 = self.client.post(self.review_url, payload2)
         self.assertEqual(res2.status_code, 200)
-        self.assertContains(res2, "نوع الإصابة إجباري")
+        self.assertContains(res2, "اختر نوع الإصابة من القائمة.")
 
     def test_tc_s10_injured_with_type_and_notes_saves_successfully(self):
         injury_amputation = InjuryType.objects.get(code="amputation")
@@ -2859,13 +2859,16 @@ class ReviewAmendmentsTests(TestCase):
 
     def test_tc_f40_children_counts_missing_negative_or_exceeding_family_size(self):
         cases = [
-            ({"male_children_count": ""}, "حقل عدد الأبناء الذكور إجباري."),
-            ({"female_children_count": ""}, "حقل عدد الأبناء الإناث إجباري."),
-            ({"male_children_count": "-1"}, "عدد الأبناء الذكور يجب أن يكون صفراً أو أكثر."),
-            ({"female_children_count": "abc"}, "عدد الأبناء الإناث يجب أن يكون رقماً صحيحاً."),
+            ({"male_children_count": ""}, "اكتب عدد الأبناء الذكور، واكتب 0 إذا لم يوجد."),
+            ({"female_children_count": ""}, "اكتب عدد الأبناء الإناث، واكتب 0 إذا لم يوجد."),
+            ({"male_children_count": "-1"}, "عدد الأبناء الذكور لا يكون سالباً. اكتب 0 أو أكثر."),
+            (
+                {"female_children_count": "abc"},
+                "اكتب عدد الأبناء الإناث رقماً صحيحاً بالأرقام الإنجليزية، مثل 0 أو 3.",
+            ),
             (
                 {"male_children_count": "3", "female_children_count": "2"},
-                "مجموع عدد الأبناء الذكور والإناث يجب ألا يتجاوز عدد الأفراد.",
+                "عدد الأبناء الذكور والإناث معاً أكبر من عدد الأفراد. صحّح عدد الأفراد أو عدد الأبناء.",
             ),
         ]
         for overrides, message in cases:
@@ -2880,11 +2883,11 @@ class ReviewAmendmentsTests(TestCase):
             code="inactive_g", name_ar="جنس معطل", is_active=False
         )
         cases = [
-            ("", "الفرد #1 - الجنس إجباري."),
-            ("abc", "قيمة الفرد #1 - الجنس غير صالحة."),
+            ("", "اختر جنس الفرد من القائمة."),
+            ("abc", "اختر جنس الفرد من القائمة مرة أخرى."),
             (
                 str(inactive_gender.id),
-                "القيمة المختارة في الفرد #1 - الجنس غير موجودة أو غير مفعّلة.",
+                "الخيار المختار في جنس الفرد لم يعد متاحاً. اختر جنس الفرد من القائمة مرة أخرى.",
             ),
         ]
         for gender_value, message in cases:
@@ -2918,13 +2921,13 @@ class ReviewAmendmentsTests(TestCase):
         )
         self.assertEqual(post_res.status_code, 200)
         for message in [
-            "حقل اسم رب الأسرة رباعي إجباري.",
-            "حقل الجنس إجباري.",
-            "حقل الحالة الاجتماعية إجباري.",
-            "حقل وضع السكن إجباري.",
-            "حقل عدد الأفراد إجباري.",
-            "حقل عدد الأبناء الذكور إجباري.",
-            "حقل عدد الأبناء الإناث إجباري.",
+            "اكتب اسم رب الأسرة رباعياً (الاسم واسم الأب والجد والعائلة).",
+            "اختر الجنس من القائمة.",
+            "اختر الحالة الاجتماعية من القائمة.",
+            "اختر وضع السكن من القائمة.",
+            "اكتب عدد أفراد الأسرة كلهم، ومعهم رب الأسرة والزوج/ة.",
+            "اكتب عدد الأبناء الذكور، واكتب 0 إذا لم يوجد.",
+            "اكتب عدد الأبناء الإناث، واكتب 0 إذا لم يوجد.",
         ]:
             self.assertContains(post_res, message)
         self.assertFalse(UpdateRequest.objects.filter(family=sparse_family).exists())
@@ -3175,7 +3178,7 @@ class AmendmentsEndToEndTests(TestCase):
             reverse("review"), {"mobile_1": "0592100001", "member_count": "0"}
         )
         self.assertEqual(incomplete_res.status_code, 200)
-        self.assertContains(incomplete_res, "حقل عدد الأبناء الذكور إجباري.")
+        self.assertContains(incomplete_res, "اكتب عدد الأبناء الذكور، واكتب 0 إذا لم يوجد.")
         self.assertFalse(UpdateRequest.objects.filter(family=family).exists())
 
         # 3) Beneficiary completes data with zero female children and a gendered member
@@ -3916,7 +3919,7 @@ class HeadBirthDateAmendmentTests(TestCase):
         self._login_beneficiary()
         res = self.client.post(self.review_url, self._review_payload(head_birth_date=""))
         self.assertEqual(res.status_code, 200)
-        self.assertContains(res, "حقل تاريخ ميلاد رب الأسرة إجباري.")
+        self.assertContains(res, "أدخل تاريخ ميلاد رب الأسرة.")
         self.assertFalse(UpdateRequest.objects.filter(family=self.family).exists())
 
     def test_tc_f54_empty_birth_date_does_not_update_existing_request(self):
@@ -3936,7 +3939,7 @@ class HeadBirthDateAmendmentTests(TestCase):
         future = (date.today() + timedelta(days=1)).isoformat()
         res = self.client.post(self.review_url, self._review_payload(head_birth_date=future))
         self.assertEqual(res.status_code, 200)
-        self.assertContains(res, "تاريخ ميلاد رب الأسرة:")
+        self.assertContains(res, "تاريخ ميلاد رب الأسرة بعد تاريخ اليوم. أدخل التاريخ الصحيح.")
         self.assertFalse(UpdateRequest.objects.filter(family=self.family).exists())
 
     def test_tc_f55_admin_create_and_update_reject_future_head_birth_date(self):
@@ -3968,7 +3971,9 @@ class HeadBirthDateAmendmentTests(TestCase):
                 self.review_url, self._review_payload(head_birth_date=bad_value)
             )
             self.assertEqual(res.status_code, 200)
-            self.assertContains(res, "صيغة تاريخ ميلاد رب الأسرة غير صالحة.")
+            self.assertContains(
+                res, "تاريخ ميلاد رب الأسرة غير مكتمل. أدخل اليوم والشهر والسنة."
+            )
         self.assertFalse(UpdateRequest.objects.filter(family=self.family).exists())
 
     # --- Success cases ---
@@ -4520,9 +4525,18 @@ class InputLimitsTests(TestCase):
     def test_tc_f65_names_over_150_chars_are_rejected(self):
         long_name = "ا" * 151
         cases = [
-            ({"head_full_name": long_name}, "اسم رب الأسرة رباعي: يجب ألا يزيد عن 150 حرفاً."),
-            ({"spouse_full_name": long_name}, "اسم الزوج/الزوجة: يجب ألا يزيد عن 150 حرفاً."),
-            (self._members(1, name=long_name), "الفرد #1 - اسم الفرد: يجب ألا يزيد عن 150 حرفاً."),
+            (
+                {"head_full_name": long_name},
+                "اسم رب الأسرة أطول من المسموح. اختصره إلى 150 حرفاً أو أقل.",
+            ),
+            (
+                {"spouse_full_name": long_name},
+                "اسم الزوج/الزوجة أطول من المسموح. اختصره إلى 150 حرفاً أو أقل.",
+            ),
+            (
+                self._members(1, name=long_name),
+                "اسم الفرد أطول من المسموح. اختصره إلى 150 حرفاً أو أقل.",
+            ),
         ]
         for overrides, message in cases:
             with self.subTest(message=message):
@@ -4554,7 +4568,9 @@ class InputLimitsTests(TestCase):
         members = self._members(1)
         members["member_0_special_case_notes"] = long_notes
         res = self.client.post(self.review_url, self._payload(**members))
-        self.assertContains(res, "الفرد #1 - وصف الحالة الخاصة: يجب ألا يزيد عن 1000 حرفاً.")
+        self.assertContains(
+            res, "وصف الحالة الخاصة أطول من المسموح. اختصره إلى 1000 حرفاً أو أقل."
+        )
 
         res = self.client.post(
             self.review_url,
@@ -4564,7 +4580,10 @@ class InputLimitsTests(TestCase):
                 head_special_case_notes=long_notes,
             ),
         )
-        self.assertContains(res, "وصف الحالة الخاصة لرب الأسرة: يجب ألا يزيد عن 1000 حرفاً.")
+        self.assertContains(
+            res,
+            "وصف الحالة الخاصة لرب الأسرة أطول من المسموح. اختصره إلى 1000 حرفاً أو أقل.",
+        )
         self.assertFalse(UpdateRequest.objects.filter(family=self.family).exists())
 
         client = self._staff_client()

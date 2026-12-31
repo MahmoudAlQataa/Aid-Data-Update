@@ -99,6 +99,19 @@
         font-weight: 700;
         color: #1f2937;
     }
+    .field-error {
+        margin: 0.35rem 0 0;
+        color: #b91c1c;
+        font-size: 0.9rem;
+        font-weight: 600;
+    }
+    .input-error {
+        border-color: var(--danger) !important;
+        background-color: var(--danger-bg);
+    }
+    .member-card.has-errors {
+        border-color: var(--danger);
+    }
     .submit-bar {
         display: flex;
         justify-content: flex-end;
@@ -161,12 +174,18 @@
     {% endif %}
 
     {% if errors %}
-    <div class="alert alert-error" role="alert">
-        <ul style="margin: 0; padding-right: 1.25rem;">
-            {% for err in errors %}
+    <div class="alert alert-error" role="alert" id="error-summary">
+        <strong>لم يُحفظ الطلب. عدد الأخطاء: {{ errors|length }}.</strong>
+        {% if has_field_errors %}
+        <p style="margin: 0.35rem 0 0;">ستجد شرح كل خطأ باللون الأحمر تحت الحقل نفسه. صحّحها ثم أعد الإرسال.</p>
+        {% endif %}
+        {% if general_errors %}
+        <ul style="margin: 0.35rem 0 0; padding-right: 1.25rem;">
+            {% for err in general_errors %}
             <li>{{ err }}</li>
             {% endfor %}
         </ul>
+        {% endif %}
     </div>
     {% endif %}
 
@@ -183,6 +202,7 @@
                 <div>
                     <label for="head_full_name">اسم رب الأسرة رباعي *</label>
                     <input type="text" maxlength="150" id="head_full_name" name="head_full_name" value="{{ source.head_full_name|default_if_none:'' }}" required {% if is_readonly %}disabled{% endif %}>
+                    {% for e in field_errors.head_full_name %}<p class="field-error">{{ e }}</p>{% endfor %}
                 </div>
                 <div>
                     <label for="head_gender">الجنس *</label>
@@ -192,10 +212,12 @@
                         <option value="{{ g.id }}" data-code="{{ g.code }}" {% if source.head_gender_id == g.id %}selected{% endif %}>{{ g.name_ar }}</option>
                         {% endfor %}
                     </select>
+                    {% for e in field_errors.head_gender %}<p class="field-error">{{ e }}</p>{% endfor %}
                 </div>
                 <div>
                     <label for="head_birth_date">تاريخ ميلاد رب الأسرة *</label>
                     <input type="date" id="head_birth_date" name="head_birth_date" value="{{ source.head_birth_date|date:'Y-m-d' }}" required {% if is_readonly %}disabled{% endif %}>
+                    {% for e in field_errors.head_birth_date %}<p class="field-error">{{ e }}</p>{% endfor %}
                 </div>
                 <div>
                     <label for="marital_status">الحالة الاجتماعية *</label>
@@ -205,27 +227,34 @@
                         <option value="{{ m.id }}" data-code="{{ m.code }}" {% if source.marital_status_id == m.id %}selected{% endif %}>{{ m.name_ar }}</option>
                         {% endfor %}
                     </select>
+                    {% for e in field_errors.marital_status %}<p class="field-error">{{ e }}</p>{% endfor %}
                 </div>
                 <div>
                     <label for="mobile_1">رقم الجوال 1 *</label>
                     <input type="text" id="mobile_1" name="mobile_1" value="{{ source.mobile_1 }}" maxlength="10" required {% if is_readonly %}disabled{% endif %}>
+                    {% for e in field_errors.mobile_1 %}<p class="field-error">{{ e }}</p>{% endfor %}
                     <small class="field-hint" id="mobile-1-hint">هذا الرقم الذي ستدخل به المرة القادمة (آخر 4 أرقام منه).</small>
                 </div>
                 <div>
                     <label for="mobile_2">رقم الجوال 2 (اختياري)</label>
                     <input type="text" id="mobile_2" name="mobile_2" value="{{ source.mobile_2|default_if_none:'' }}" maxlength="10" {% if is_readonly %}disabled{% endif %}>
+                    {% for e in field_errors.mobile_2 %}<p class="field-error">{{ e }}</p>{% endfor %}
                 </div>
                 <div>
                     <label for="family_size">عدد الأفراد *</label>
                     <input type="number" id="family_size" name="family_size" value="{{ source.family_size|default_if_none:'' }}" min="1" required {% if is_readonly %}disabled{% endif %}>
+                    {% for e in field_errors.family_size %}<p class="field-error">{{ e }}</p>{% endfor %}
                 </div>
                 <div>
                     <label for="male_children_count">عدد الأبناء الذكور *</label>
                     <input type="number" id="male_children_count" name="male_children_count" value="{{ source.male_children_count|default_if_none:'' }}" min="0" required {% if is_readonly %}disabled{% endif %}>
+                    {% for e in field_errors.male_children_count %}<p class="field-error">{{ e }}</p>{% endfor %}
                 </div>
                 <div>
                     <label for="female_children_count">عدد الأبناء الإناث *</label>
                     <input type="number" id="female_children_count" name="female_children_count" value="{{ source.female_children_count|default_if_none:'' }}" min="0" required {% if is_readonly %}disabled{% endif %}>
+                    {% for e in field_errors.female_children_count %}<p class="field-error">{{ e }}</p>{% endfor %}
+                    {% for e in field_errors.children_total %}<p class="field-error">{{ e }}</p>{% endfor %}
                 </div>
                 <div>
                     <label for="housing_status">وضع السكن *</label>
@@ -235,6 +264,7 @@
                         <option value="{{ h.id }}" data-code="{{ h.code }}" {% if source.housing_status_id == h.id %}selected{% endif %}>{{ h.name_ar }}</option>
                         {% endfor %}
                     </select>
+                    {% for e in field_errors.housing_status %}<p class="field-error">{{ e }}</p>{% endfor %}
                 </div>
             </div>
 
@@ -254,6 +284,7 @@
                     <div>
                         <label for="head_injury_date">تاريخ إصابة رب الأسرة *</label>
                         <input type="date" id="head_injury_date" name="head_injury_date" value="{{ source.head_injury_date|date:'Y-m-d' }}" {% if is_readonly %}disabled{% endif %}>
+                        {% for e in field_errors.head_injury_date %}<p class="field-error">{{ e }}</p>{% endfor %}
                     </div>
                     <div>
                         <label for="head_injury_type">نوع إصابة رب الأسرة *</label>
@@ -263,10 +294,12 @@
                             <option value="{{ inj.id }}" {% if source.head_injury_type_id == inj.id %}selected{% endif %}>{{ inj.name_ar }}</option>
                             {% endfor %}
                         </select>
+                        {% for e in field_errors.head_injury_type %}<p class="field-error">{{ e }}</p>{% endfor %}
                     </div>
                     <div>
                         <label for="head_injury_notes">وصف الإصابة / ملاحظات (اختياري)</label>
                         <textarea maxlength="1000" id="head_injury_notes" name="head_injury_notes" rows="2" {% if is_readonly %}disabled{% endif %}>{{ source.head_injury_notes }}</textarea>
+                        {% for e in field_errors.head_injury_notes %}<p class="field-error">{{ e }}</p>{% endfor %}
                     </div>
                 </div>
             </div>
@@ -281,10 +314,12 @@
                             <option value="{{ s.id }}" {% if source.head_special_case_type_id == s.id %}selected{% endif %}>{{ s.name_ar }}</option>
                             {% endfor %}
                         </select>
+                        {% for e in field_errors.head_special_case_type %}<p class="field-error">{{ e }}</p>{% endfor %}
                     </div>
                     <div>
                         <label for="head_special_case_notes">وصف الحالة / ملاحظات (اختياري)</label>
                         <textarea maxlength="1000" id="head_special_case_notes" name="head_special_case_notes" rows="2" {% if is_readonly %}disabled{% endif %}>{{ source.head_special_case_notes }}</textarea>
+                        {% for e in field_errors.head_special_case_notes %}<p class="field-error">{{ e }}</p>{% endfor %}
                     </div>
                 </div>
             </div>
@@ -297,10 +332,12 @@
                 <div>
                     <label for="spouse_national_id">رقم هوية الزوج/الزوجة (9 أرقام) *</label>
                     <input type="text" id="spouse_national_id" name="spouse_national_id" value="{{ source.spouse_national_id|default_if_none:'' }}" maxlength="9" {% if is_readonly %}disabled{% endif %}>
+                    {% for e in field_errors.spouse_national_id %}<p class="field-error">{{ e }}</p>{% endfor %}
                 </div>
                 <div>
                     <label for="spouse_full_name">اسم الزوج/الزوجة *</label>
                     <input type="text" maxlength="150" id="spouse_full_name" name="spouse_full_name" value="{{ source.spouse_full_name }}" {% if is_readonly %}disabled{% endif %}>
+                    {% for e in field_errors.spouse_full_name %}<p class="field-error">{{ e }}</p>{% endfor %}
                 </div>
             </div>
 
@@ -318,12 +355,14 @@
                     حالة خاصة
                 </label>
             </div>
+            {% for e in field_errors.spouse_cases %}<p class="field-error">{{ e }}</p>{% endfor %}
 
             <div id="spouse_injury_box" class="conditional-box {% if not source.spouse_is_injured %}hidden{% endif %}">
                 <div class="grid">
                     <div>
                         <label for="spouse_injury_date">تاريخ إصابة الزوج/الزوجة *</label>
                         <input type="date" id="spouse_injury_date" name="spouse_injury_date" value="{{ source.spouse_injury_date|date:'Y-m-d' }}" {% if is_readonly %}disabled{% endif %}>
+                        {% for e in field_errors.spouse_injury_date %}<p class="field-error">{{ e }}</p>{% endfor %}
                     </div>
                     <div>
                         <label for="spouse_injury_type">نوع إصابة الزوج/الزوجة *</label>
@@ -333,10 +372,12 @@
                             <option value="{{ inj.id }}" {% if source.spouse_injury_type_id == inj.id %}selected{% endif %}>{{ inj.name_ar }}</option>
                             {% endfor %}
                         </select>
+                        {% for e in field_errors.spouse_injury_type %}<p class="field-error">{{ e }}</p>{% endfor %}
                     </div>
                     <div>
                         <label for="spouse_injury_notes">وصف الإصابة / ملاحظات (اختياري)</label>
                         <textarea maxlength="1000" id="spouse_injury_notes" name="spouse_injury_notes" rows="2" {% if is_readonly %}disabled{% endif %}>{{ source.spouse_injury_notes }}</textarea>
+                        {% for e in field_errors.spouse_injury_notes %}<p class="field-error">{{ e }}</p>{% endfor %}
                     </div>
                 </div>
             </div>
@@ -344,6 +385,7 @@
             <div id="spouse_martyr_box" class="conditional-box {% if not source.spouse_is_martyr %}hidden{% endif %}">
                 <label for="spouse_martyrdom_date">تاريخ استشهاد الزوج/الزوجة *</label>
                 <input type="date" id="spouse_martyrdom_date" name="spouse_martyrdom_date" value="{{ source.spouse_martyrdom_date|date:'Y-m-d' }}" {% if is_readonly %}disabled{% endif %}>
+                {% for e in field_errors.spouse_martyrdom_date %}<p class="field-error">{{ e }}</p>{% endfor %}
             </div>
 
             <div id="spouse_special_box" class="conditional-box {% if not source.spouse_is_special_case %}hidden{% endif %}">
@@ -356,10 +398,12 @@
                             <option value="{{ s.id }}" {% if source.spouse_special_case_type_id == s.id %}selected{% endif %}>{{ s.name_ar }}</option>
                             {% endfor %}
                         </select>
+                        {% for e in field_errors.spouse_special_case_type %}<p class="field-error">{{ e }}</p>{% endfor %}
                     </div>
                     <div>
                         <label for="spouse_special_case_notes">وصف الحالة / ملاحظات (اختياري)</label>
                         <textarea maxlength="1000" id="spouse_special_case_notes" name="spouse_special_case_notes" rows="2" {% if is_readonly %}disabled{% endif %}>{{ source.spouse_special_case_notes }}</textarea>
+                        {% for e in field_errors.spouse_special_case_notes %}<p class="field-error">{{ e }}</p>{% endfor %}
                     </div>
                 </div>
             </div>
@@ -378,7 +422,7 @@
 
             <div id="members-container">
                 {% for member in members %}
-                <div class="member-card" data-member-card>
+                <div class="member-card{% if member.field_errors %} has-errors{% endif %}" data-member-card>
                     <div class="member-card-header">
                         <span class="member-card-title">فرد #<span class="member-number">{{ forloop.counter }}</span></span>
                         {% if not is_readonly %}
@@ -389,10 +433,12 @@
                         <div>
                             <label>اسم الفرد *</label>
                             <input type="text" maxlength="150" data-name="full_name" name="member_{{ forloop.counter0 }}_full_name" value="{{ member.full_name }}" required {% if is_readonly %}disabled{% endif %}>
+                            {% for e in member.field_errors.full_name %}<p class="field-error">{{ e }}</p>{% endfor %}
                         </div>
                         <div>
                             <label>رقم الهوية (9 أرقام) *</label>
                             <input type="text" data-name="national_id" name="member_{{ forloop.counter0 }}_national_id" value="{{ member.national_id }}" maxlength="9" required {% if is_readonly %}disabled{% endif %}>
+                            {% for e in member.field_errors.national_id %}<p class="field-error">{{ e }}</p>{% endfor %}
                         </div>
                         <div>
                             <label>الجنس *</label>
@@ -402,6 +448,7 @@
                                 <option value="{{ g.id }}" {% if member.gender_id == g.id %}selected{% endif %}>{{ g.name_ar }}</option>
                                 {% endfor %}
                             </select>
+                            {% for e in member.field_errors.gender %}<p class="field-error">{{ e }}</p>{% endfor %}
                         </div>
                     </div>
 
@@ -427,16 +474,19 @@
                             شهيد
                         </label>
                     </div>
+                    {% for e in member.field_errors.statuses %}<p class="field-error">{{ e }}</p>{% endfor %}
 
                     <div class="conditional-box {% if not member.is_orphan and not member.is_child %}hidden{% endif %}" data-box="birth">
                         <label>تاريخ الميلاد *</label>
                         <input type="date" data-name="birth_date" name="member_{{ forloop.counter0 }}_birth_date" value="{{ member.birth_date|date:'Y-m-d' }}" {% if is_readonly %}disabled{% endif %}>
+                        {% for e in member.field_errors.birth_date %}<p class="field-error">{{ e }}</p>{% endfor %}
                     </div>
                     <div class="conditional-box {% if not member.is_injured %}hidden{% endif %}" data-box="injury">
                         <div class="grid">
                             <div>
                                 <label>تاريخ الإصابة *</label>
                                 <input type="date" data-name="injury_date" name="member_{{ forloop.counter0 }}_injury_date" value="{{ member.injury_date|date:'Y-m-d' }}" {% if is_readonly %}disabled{% endif %}>
+                                {% for e in member.field_errors.injury_date %}<p class="field-error">{{ e }}</p>{% endfor %}
                             </div>
                             <div>
                                 <label>نوع الإصابة *</label>
@@ -446,16 +496,19 @@
                                     <option value="{{ inj.id }}" {% if member.injury_type_id == inj.id %}selected{% endif %}>{{ inj.name_ar }}</option>
                                     {% endfor %}
                                 </select>
+                                {% for e in member.field_errors.injury_type %}<p class="field-error">{{ e }}</p>{% endfor %}
                             </div>
                             <div>
                                 <label>وصف الإصابة / ملاحظات (اختياري)</label>
                                 <textarea maxlength="1000" data-name="injury_notes" name="member_{{ forloop.counter0 }}_injury_notes" rows="2" {% if is_readonly %}disabled{% endif %}>{{ member.injury_notes }}</textarea>
+                                {% for e in member.field_errors.injury_notes %}<p class="field-error">{{ e }}</p>{% endfor %}
                             </div>
                         </div>
                     </div>
                     <div class="conditional-box {% if not member.is_martyr %}hidden{% endif %}" data-box="martyr">
                         <label>تاريخ الاستشهاد *</label>
                         <input type="date" data-name="martyrdom_date" name="member_{{ forloop.counter0 }}_martyrdom_date" value="{{ member.martyrdom_date|date:'Y-m-d' }}" {% if is_readonly %}disabled{% endif %}>
+                        {% for e in member.field_errors.martyrdom_date %}<p class="field-error">{{ e }}</p>{% endfor %}
                     </div>
                     <div class="conditional-box {% if not member.is_special_case %}hidden{% endif %}" data-box="special">
                         <div class="grid">
@@ -467,10 +520,12 @@
                                     <option value="{{ s.id }}" {% if member.special_case_type_id == s.id %}selected{% endif %}>{{ s.name_ar }}</option>
                                     {% endfor %}
                                 </select>
+                                {% for e in member.field_errors.special_case_type %}<p class="field-error">{{ e }}</p>{% endfor %}
                             </div>
                             <div>
                                 <label>وصف الحالة / ملاحظات (اختياري)</label>
                                 <textarea maxlength="1000" data-name="special_case_notes" name="member_{{ forloop.counter0 }}_special_case_notes" rows="2" {% if is_readonly %}disabled{% endif %}>{{ member.special_case_notes }}</textarea>
+                                {% for e in member.field_errors.special_case_notes %}<p class="field-error">{{ e }}</p>{% endfor %}
                             </div>
                         </div>
                     </div>
@@ -721,6 +776,32 @@
     syncMaritalStatus(false);
     membersContainer.querySelectorAll("[data-member-card]").forEach(bindMemberCard);
     reindexMemberCards();
+
+    // Amendment 9.1: mark the fields that have errors and go to the first one.
+    const fieldErrors = document.querySelectorAll("#review-form .field-error");
+    fieldErrors.forEach((errorEl) => {
+        const control = errorEl.previousElementSibling;
+        if (control && control.matches("input, select, textarea")) {
+            control.classList.add("input-error");
+            control.setAttribute("aria-invalid", "true");
+        }
+    });
+    if (fieldErrors.length) {
+        const firstError = fieldErrors[0];
+        const before = firstError.previousElementSibling;
+        // A group error (e.g. a card's status checkboxes) points at the group before it.
+        const scope = before && !before.matches("input, select, textarea") ? before : firstError.parentElement;
+        scope.scrollIntoView({ behavior: "smooth", block: "center" });
+        const firstControl = scope.querySelector("input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])");
+        if (firstControl) {
+            firstControl.focus({ preventScroll: true });
+        }
+    } else {
+        const summary = document.getElementById("error-summary");
+        if (summary) {
+            summary.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+    }
 })();
 </script>
 {% endblock %}
