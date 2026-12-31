@@ -262,11 +262,13 @@
                     <label for="male_children_count">عدد الأبناء الذكور *</label>
                     <input type="number" id="male_children_count" name="male_children_count" value="{{ source.male_children_count|default_if_none:'' }}" min="0" required {% if is_readonly %}disabled{% endif %}>
                     {% for e in field_errors.male_children_count %}<p class="field-error">{{ e }}</p>{% endfor %}
+                    <small class="field-hint">الأبناء فقط، بدون رب الأسرة والزوج/ة.</small>
                 </div>
                 <div>
                     <label for="female_children_count">عدد الأبناء الإناث *</label>
                     <input type="number" id="female_children_count" name="female_children_count" value="{{ source.female_children_count|default_if_none:'' }}" min="0" required {% if is_readonly %}disabled{% endif %}>
                     {% for e in field_errors.female_children_count %}<p class="field-error">{{ e }}</p>{% endfor %}
+                    <small class="field-hint">الأبناء فقط، بدون رب الأسرة والزوج/ة.</small>
                     {% for e in field_errors.children_total %}<p class="field-error">{{ e }}</p>{% endfor %}
                 </div>
                 <div>
