@@ -45,6 +45,7 @@ from .services import (
     staff_lockout_key,
     parse_and_validate_admin_family,
     reject_update_request,
+    reopen_update_request,
     save_admin_family,
     toggle_lookup_item_active,
     update_lookup_item,
@@ -617,6 +618,21 @@ def dashboard_request_reject_view(request, request_id):
         return JsonResponse({"ok": False, "errors": [exc.message]}, status=400)
     return JsonResponse(
         {"ok": True, "message": "تم رفض طلب التعديل وإرسال الملاحظة للمستفيد."}
+    )
+
+
+@staff_required
+@require_POST
+def dashboard_request_reopen_view(request, request_id):
+    """Reopen an approved UpdateRequest as rejected with a mandatory note."""
+    update_request = get_object_or_404(UpdateRequest, id=request_id)
+    reopen_note = request.POST.get("reopen_note", "").strip()
+    try:
+        reopen_update_request(update_request, reviewer=request.user, note=reopen_note)
+    except ValidationError as exc:
+        return JsonResponse({"ok": False, "errors": [exc.message]}, status=400)
+    return JsonResponse(
+        {"ok": True, "message": "تمت إعادة فتح الطلب وإرسال الملاحظة للمستفيد."}
     )
 
 

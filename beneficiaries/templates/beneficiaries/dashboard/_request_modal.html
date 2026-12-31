@@ -51,9 +51,25 @@
                 </div>
             </div>
 
+            <!-- Reopen Note Form Box (approved requests only) -->
+            <div id="req-reopen-form-box" class="alert alert-error hidden" style="margin-top: 1rem;">
+                <label for="req-reopen-note" style="font-weight: 600; display: block; margin-bottom: 0.45rem;">
+                    ملاحظة إعادة فتح الطلب للمستفيد (إجباري):
+                </label>
+                <textarea maxlength="1000" id="req-reopen-note" rows="3" required placeholder="اكتب التعديلات المطلوبة لتظهر للمستفيد..."></textarea>
+                <p style="margin: 0.45rem 0 0; font-size: 0.85rem;">
+                    ستتغير حالة الطلب إلى "مرفوض — يرجى التعديل"، وتبقى البيانات المعتمدة في الكشف كما هي حتى قبول الطلب الجديد.
+                </p>
+                <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem;">
+                    <button type="button" id="btn-confirm-reopen" class="btn btn-danger btn-sm">تأكيد إعادة الفتح</button>
+                    <button type="button" id="btn-cancel-reopen" class="btn btn-secondary btn-sm">إلغاء</button>
+                </div>
+            </div>
+
             <div class="modal-footer" id="req-modal-footer">
                 <button type="button" id="btn-open-approve" class="btn btn-primary hidden">قبول الطلب</button>
                 <button type="button" id="btn-open-reject" class="btn btn-danger hidden">رفض الطلب</button>
+                <button type="button" id="btn-open-reopen" class="btn btn-danger hidden">إعادة فتح الطلب</button>
                 <button type="button" id="btn-footer-close" class="btn btn-secondary">إغلاق</button>
             </div>
         </div>
