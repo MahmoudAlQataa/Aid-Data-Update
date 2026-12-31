@@ -817,6 +817,28 @@ def reject_update_request(update_request, reviewer, note=""):
     return locked_req
 
 
+@transaction.atomic
+def reopen_update_request(update_request, reviewer, note):
+    """Reopen an approved UpdateRequest as rejected with a mandatory note without modifying Family."""
+    note = (note or "").strip()
+    if not note:
+        raise ValidationError("ملاحظة إعادة فتح الطلب إجبارية.")
+    if len(note) > MAX_NOTES_LENGTH:
+        raise ValidationError(
+            f"ملاحظة إعادة فتح الطلب يجب ألا تزيد عن {MAX_NOTES_LENGTH} حرفاً."
+        )
+    locked_req = UpdateRequest.objects.select_for_update().get(pk=update_request.pk)
+    if locked_req.status != UpdateRequest.Status.APPROVED:
+        raise ValidationError("لا يمكن إعادة فتح طلب ليس في حالة تم قبوله.")
+
+    locked_req.status = UpdateRequest.Status.REJECTED
+    locked_req.rejection_note = note
+    locked_req.reviewed_by = reviewer
+    locked_req.reviewed_at = timezone.now()
+    locked_req.save()
+    return locked_req
+
+
 EDITABLE_LOOKUPS = {
     "housing_status": (HousingStatus, "وضع السكن"),
     "special_case_type": (SpecialCaseType, "نوع الحالة الخاصة"),

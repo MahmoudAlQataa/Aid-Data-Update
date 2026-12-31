@@ -28,6 +28,11 @@ urlpatterns = [
         dashboard_views.dashboard_request_reject_view,
         name="dashboard_request_reject",
     ),
+    path(
+        "dashboard/requests/<int:request_id>/reopen/",
+        dashboard_views.dashboard_request_reopen_view,
+        name="dashboard_request_reopen",
+    ),
     path("dashboard/login/", dashboard_views.dashboard_login_view, name="dashboard_login"),
     path("dashboard/logout/", dashboard_views.dashboard_logout_view, name="dashboard_logout"),
     path(

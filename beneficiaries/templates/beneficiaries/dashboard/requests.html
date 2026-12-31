@@ -344,6 +344,12 @@ document.addEventListener("DOMContentLoaded", function () {
     const btnConfirmReject = document.getElementById("btn-confirm-reject");
     const btnCancelReject = document.getElementById("btn-cancel-reject");
 
+    const reopenFormBox = document.getElementById("req-reopen-form-box");
+    const reopenNoteInput = document.getElementById("req-reopen-note");
+    const btnOpenReopen = document.getElementById("btn-open-reopen");
+    const btnConfirmReopen = document.getElementById("btn-confirm-reopen");
+    const btnCancelReopen = document.getElementById("btn-cancel-reopen");
+
     let activeRequestId = null;
 
     function escapeHtml(text) {
@@ -411,6 +417,8 @@ document.addEventListener("DOMContentLoaded", function () {
         approveConfirmBox.classList.add("hidden");
         rejectFormBox.classList.add("hidden");
         rejectionNoteInput.value = "";
+        reopenFormBox.classList.add("hidden");
+        reopenNoteInput.value = "";
 
         statusBadge.className = `status-badge status-${req.status}`;
         statusBadge.textContent = req.status_label;
@@ -438,6 +446,11 @@ document.addEventListener("DOMContentLoaded", function () {
         } else {
             btnOpenApprove.classList.add("hidden");
             btnOpenReject.classList.add("hidden");
+        }
+        if (req.status === "approved") {
+            btnOpenReopen.classList.remove("hidden");
+        } else {
+            btnOpenReopen.classList.add("hidden");
         }
 
         const fChanges = (req.diff && req.diff.family_changes) || {};
@@ -637,6 +650,14 @@ document.addEventListener("DOMContentLoaded", function () {
         rejectFormBox.classList.add("hidden");
     });
 
+    btnOpenReopen.addEventListener("click", function () {
+        reopenFormBox.classList.remove("hidden");
+        reopenNoteInput.focus();
+    });
+    btnCancelReopen.addEventListener("click", function () {
+        reopenFormBox.classList.add("hidden");
+    });
+
     btnConfirmApprove.addEventListener("click", function () {
         if (!activeRequestId) return;
         clearAlert();
@@ -680,6 +701,40 @@ document.addEventListener("DOMContentLoaded", function () {
         .then(({ status, data }) => {
             if (status >= 400 || !data.ok) {
                 const msg = (data.errors || ["تعذر رفض الطلب."]).join(" ");
+                showAlert(escapeHtml(msg), true);
+                return;
+            }
+            closeRequestModal();
+            fetchRequestsTable(window.location.href);
+        })
+        .catch(() => {
+            showAlert("حدث خطأ أثناء الاتصال بالخادم.", true);
+        });
+    });
+
+    btnConfirmReopen.addEventListener("click", function () {
+        if (!activeRequestId) return;
+        clearAlert();
+        if (!reopenNoteInput.value.trim()) {
+            showAlert(escapeHtml("ملاحظة إعادة فتح الطلب إجبارية."), true);
+            reopenNoteInput.focus();
+            return;
+        }
+        const formData = new FormData();
+        formData.append("reopen_note", reopenNoteInput.value);
+
+        fetch(`/dashboard/requests/${activeRequestId}/reopen/`, {
+            method: "POST",
+            headers: {
+                "X-CSRFToken": csrfToken,
+                "X-Requested-With": "XMLHttpRequest",
+            },
+            body: formData,
+        })
+        .then(async (res) => ({ status: res.status, data: await res.json() }))
+        .then(({ status, data }) => {
+            if (status >= 400 || !data.ok) {
+                const msg = (data.errors || ["تعذر إعادة فتح الطلب."]).join(" ");
                 showAlert(escapeHtml(msg), true);
                 return;
             }
