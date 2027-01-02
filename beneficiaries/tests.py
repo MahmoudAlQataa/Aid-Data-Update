@@ -2869,7 +2869,7 @@ class ReviewAmendmentsTests(TestCase):
             (
                 {"male_children_count": "3", "female_children_count": "2"},
                 "عدد الأبناء لا يشمل الأب والأم. "
-                "إذا كان عدد الأفراد 4 وأنت متزوج، فأكبر عدد للأبناء 2.",
+                "إذا كان عدد الأفراد 4 والحالة الاجتماعية متزوج/ة، فأكبر عدد للأبناء 2.",
             ),
         ]
         for overrides, message in cases:

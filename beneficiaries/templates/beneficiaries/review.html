@@ -217,7 +217,7 @@
 
     {% if status_code == "rejected" %}
     <div class="alert alert-error" id="rejection-note-banner" role="alert">
-        <strong>تم رفض الطلب — يرجى مراجعة الملاحظة وتعديل البيانات ثم إعادة الإرسال:</strong>
+        <strong>طلبك يحتاج إلى تعديل — يرجى مراجعة الملاحظة وتعديل البيانات ثم إعادة الإرسال:</strong>
         {% if rejection_note %}
         <p style="margin: 0.45rem 0 0;">{{ rejection_note }}</p>
         {% endif %}
@@ -518,7 +518,7 @@
                         </label>
                         <label class="checkbox-label">
                             <input type="checkbox" data-name="is_child" name="member_{{ forloop.counter0 }}_is_child" {% if member.is_child %}checked{% endif %} {% if is_readonly %}disabled{% endif %}>
-                            طفل (≤ 15 سنة)
+                            طفل (15 سنة أو أقل)
                         </label>
                         <label class="checkbox-label">
                             <input type="checkbox" data-name="is_injured" name="member_{{ forloop.counter0 }}_is_injured" {% if member.is_injured %}checked{% endif %} {% if is_readonly %}disabled{% endif %}>
@@ -645,7 +645,7 @@
         </div>
         <div class="checkbox-row">
             <label class="checkbox-label"><input type="checkbox" data-name="is_orphan"> يتيم</label>
-            <label class="checkbox-label"><input type="checkbox" data-name="is_child"> طفل (≤ 15 سنة)</label>
+            <label class="checkbox-label"><input type="checkbox" data-name="is_child"> طفل (15 سنة أو أقل)</label>
             <label class="checkbox-label"><input type="checkbox" data-name="is_injured"> جريح</label>
             <label class="checkbox-label"><input type="checkbox" data-name="is_special_case"> حالة خاصة</label>
             <label class="checkbox-label"><input type="checkbox" data-name="is_martyr"> شهيد</label>

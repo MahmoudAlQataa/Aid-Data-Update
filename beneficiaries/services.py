@@ -850,7 +850,7 @@ def add_children_limit_error(errors, children_total, family_size, marital_status
     if marital_status_code == MARRIED_MARITAL_CODE:
         review_message = (
             "عدد الأبناء لا يشمل الأب والأم. "
-            f"إذا كان عدد الأفراد {family_size} وأنت متزوج، فأكبر عدد للأبناء {limit}."
+            f"إذا كان عدد الأفراد {family_size} والحالة الاجتماعية متزوج/ة، فأكبر عدد للأبناء {limit}."
         )
     else:
         review_message = (
