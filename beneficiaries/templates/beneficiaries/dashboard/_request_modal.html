@@ -12,7 +12,6 @@
         </div>
 
         <div id="req-modal-review-info" class="alert alert-info hidden" style="margin-top: 1rem;"></div>
-        <div id="req-modal-alert-box" class="alert hidden" role="alert" style="margin-top: 1rem;"></div>
 
         <div id="req-modal-body" class="modal-body">
             <h3 class="modal-section-title">البيانات الأساسية لرب الأسرة</h3>
@@ -33,6 +32,7 @@
                 <p style="margin: 0 0 0.75rem; font-weight: 600;">
                     هل أنت متأكد من قبول هذا الطلب وترحيل بياناته المعتمدة إلى الكشف الأصلي؟
                 </p>
+                <p id="req-approve-error" class="modal-box-error hidden" role="alert"></p>
                 <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
                     <button type="button" id="btn-confirm-approve" class="btn btn-primary btn-sm">تأكيد القبول النهائي</button>
                     <button type="button" id="btn-cancel-approve" class="btn btn-secondary btn-sm">إلغاء</button>
@@ -45,6 +45,7 @@
                     ملاحظة الرفض للمستفيد (اختياري):
                 </label>
                 <textarea maxlength="1000" id="req-rejection-note" rows="3" placeholder="اكتب سبب الرفض أو التعديلات المطلوبة لتظهر للمستفيد..."></textarea>
+                <p id="req-reject-error" class="modal-box-error hidden" role="alert"></p>
                 <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem;">
                     <button type="button" id="btn-confirm-reject" class="btn btn-danger btn-sm">تأكيد الرفض</button>
                     <button type="button" id="btn-cancel-reject" class="btn btn-secondary btn-sm">إلغاء</button>
@@ -60,6 +61,7 @@
                 <p style="margin: 0.45rem 0 0; font-size: 0.85rem;">
                     ستتغير حالة الطلب إلى "مرفوض — يرجى التعديل"، وتبقى البيانات المعتمدة في الكشف كما هي حتى قبول الطلب الجديد.
                 </p>
+                <p id="req-reopen-error" class="modal-box-error hidden" role="alert"></p>
                 <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem;">
                     <button type="button" id="btn-confirm-reopen" class="btn btn-danger btn-sm">تأكيد إعادة الفتح</button>
                     <button type="button" id="btn-cancel-reopen" class="btn btn-secondary btn-sm">إلغاء</button>

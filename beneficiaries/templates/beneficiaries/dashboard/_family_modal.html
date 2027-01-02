@@ -44,7 +44,7 @@
         <!-- Edit Family Form -->
         <form id="modal-edit-form" class="modal-body hidden">
             {% csrf_token %}
-            <h3 class="modal-section-title">تعديل البيانات الأساسية لرب الأسرة</h3>
+            <h3 id="edit-form-section-title" class="modal-section-title">تعديل البيانات الأساسية لرب الأسرة</h3>
             <div class="form-grid-2">
                 <div>
                     <label for="edit-head-national-id">رقم هوية رب الأسرة (9 أرقام) *</label>
@@ -226,6 +226,8 @@
                     </div>
                 </div>
             </div>
+
+            <div id="modal-form-error-box" class="alert alert-error hidden" role="alert" style="margin-top: 1rem;"></div>
 
             <div class="modal-footer">
                 <button type="submit" id="btn-save-edit" class="btn btn-primary">حفظ التعديلات</button>

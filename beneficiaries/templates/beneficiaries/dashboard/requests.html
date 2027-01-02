@@ -326,7 +326,6 @@ document.addEventListener("DOMContentLoaded", function () {
     const statusBadge = document.getElementById("req-modal-status-badge");
     const metaTextEl = document.getElementById("req-modal-meta-text");
     const reviewInfoBox = document.getElementById("req-modal-review-info");
-    const alertBox = document.getElementById("req-modal-alert-box");
     const headDetailsEl = document.getElementById("req-modal-head-details");
     const spouseWrapper = document.getElementById("req-modal-spouse-wrapper");
     const spouseDetailsEl = document.getElementById("req-modal-spouse-details");
@@ -349,6 +348,11 @@ document.addEventListener("DOMContentLoaded", function () {
     const btnOpenReopen = document.getElementById("btn-open-reopen");
     const btnConfirmReopen = document.getElementById("btn-confirm-reopen");
     const btnCancelReopen = document.getElementById("btn-cancel-reopen");
+
+    // Amendment 10.2: each action box shows its own error next to its buttons.
+    const approveErrorEl = document.getElementById("req-approve-error");
+    const rejectErrorEl = document.getElementById("req-reject-error");
+    const reopenErrorEl = document.getElementById("req-reopen-error");
 
     let activeRequestId = null;
 
@@ -386,15 +390,17 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
-    function showAlert(htmlMsg, isError) {
-        alertBox.innerHTML = htmlMsg;
-        alertBox.className = "alert " + (isError ? "alert-error" : "alert-success");
-        alertBox.classList.remove("hidden");
+    function showBoxError(errorEl, message) {
+        errorEl.textContent = message;
+        errorEl.classList.remove("hidden");
+        errorEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
     }
 
     function clearAlert() {
-        alertBox.classList.add("hidden");
-        alertBox.innerHTML = "";
+        [approveErrorEl, rejectErrorEl, reopenErrorEl].forEach((el) => {
+            el.classList.add("hidden");
+            el.textContent = "";
+        });
     }
 
     function renderDiffItem(label, value, changeObj) {
@@ -634,6 +640,7 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
     btnOpenApprove.addEventListener("click", function () {
+        clearAlert();
         rejectFormBox.classList.add("hidden");
         approveConfirmBox.classList.remove("hidden");
     });
@@ -642,6 +649,7 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
     btnOpenReject.addEventListener("click", function () {
+        clearAlert();
         approveConfirmBox.classList.add("hidden");
         rejectFormBox.classList.remove("hidden");
         rejectionNoteInput.focus();
@@ -651,6 +659,7 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
     btnOpenReopen.addEventListener("click", function () {
+        clearAlert();
         reopenFormBox.classList.remove("hidden");
         reopenNoteInput.focus();
     });
@@ -672,14 +681,14 @@ document.addEventListener("DOMContentLoaded", function () {
         .then(({ status, data }) => {
             if (status >= 400 || !data.ok) {
                 const msg = (data.errors || ["تعذر قبول الطلب."]).join(" ");
-                showAlert(escapeHtml(msg), true);
+                showBoxError(approveErrorEl, msg);
                 return;
             }
             closeRequestModal();
             fetchRequestsTable(window.location.href);
         })
         .catch(() => {
-            showAlert("حدث خطأ أثناء الاتصال بالخادم.", true);
+            showBoxError(approveErrorEl, "حدث خطأ أثناء الاتصال بالخادم.");
         });
     });
 
@@ -701,14 +710,14 @@ document.addEventListener("DOMContentLoaded", function () {
         .then(({ status, data }) => {
             if (status >= 400 || !data.ok) {
                 const msg = (data.errors || ["تعذر رفض الطلب."]).join(" ");
-                showAlert(escapeHtml(msg), true);
+                showBoxError(rejectErrorEl, msg);
                 return;
             }
             closeRequestModal();
             fetchRequestsTable(window.location.href);
         })
         .catch(() => {
-            showAlert("حدث خطأ أثناء الاتصال بالخادم.", true);
+            showBoxError(rejectErrorEl, "حدث خطأ أثناء الاتصال بالخادم.");
         });
     });
 
@@ -716,7 +725,7 @@ document.addEventListener("DOMContentLoaded", function () {
         if (!activeRequestId) return;
         clearAlert();
         if (!reopenNoteInput.value.trim()) {
-            showAlert(escapeHtml("ملاحظة إعادة فتح الطلب إجبارية."), true);
+            showBoxError(reopenErrorEl, "ملاحظة إعادة فتح الطلب إجبارية.");
             reopenNoteInput.focus();
             return;
         }
@@ -735,14 +744,14 @@ document.addEventListener("DOMContentLoaded", function () {
         .then(({ status, data }) => {
             if (status >= 400 || !data.ok) {
                 const msg = (data.errors || ["تعذر إعادة فتح الطلب."]).join(" ");
-                showAlert(escapeHtml(msg), true);
+                showBoxError(reopenErrorEl, msg);
                 return;
             }
             closeRequestModal();
             fetchRequestsTable(window.location.href);
         })
         .catch(() => {
-            showAlert("حدث خطأ أثناء الاتصال بالخادم.", true);
+            showBoxError(reopenErrorEl, "حدث خطأ أثناء الاتصال بالخادم.");
         });
     });
 

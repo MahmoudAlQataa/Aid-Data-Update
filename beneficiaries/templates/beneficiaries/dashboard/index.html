@@ -411,6 +411,11 @@
     const editForm = document.getElementById("modal-edit-form");
     const btnSaveEdit = document.getElementById("btn-save-edit");
     const btnCancelEdit = document.getElementById("btn-cancel-edit");
+    // Amendment 10.2: save errors show next to the save button, not at the top.
+    const formErrorBox = document.getElementById("modal-form-error-box");
+    const editSectionTitle = document.getElementById("edit-form-section-title");
+    const EDIT_SECTION_TITLE = "تعديل البيانات الأساسية لرب الأسرة";
+    const CREATE_SECTION_TITLE = "البيانات الأساسية لرب الأسرة";
 
     let activeFamily = null;
     let isCreateMode = false;
@@ -425,11 +430,20 @@
         alertBox.className = isError ? "alert alert-error" : "alert alert-success";
         alertBox.innerHTML = message;
         alertBox.classList.remove("hidden");
+        alertBox.scrollIntoView({ block: "nearest", behavior: "smooth" });
     }
 
     function clearModalAlert() {
         alertBox.classList.add("hidden");
         alertBox.innerHTML = "";
+        formErrorBox.classList.add("hidden");
+        formErrorBox.innerHTML = "";
+    }
+
+    function showFormErrors(html) {
+        formErrorBox.innerHTML = html;
+        formErrorBox.classList.remove("hidden");
+        formErrorBox.scrollIntoView({ block: "nearest", behavior: "smooth" });
     }
 
     function renderDetailItems(items) {
@@ -657,6 +671,7 @@
         clearModalAlert();
         modalTitle.textContent = "إضافة أسرة جديدة";
         btnSaveEdit.textContent = "إضافة الأسرة";
+        editSectionTitle.textContent = CREATE_SECTION_TITLE;
         statusBadge.classList.add("hidden");
         lastUpdatedWrapper.classList.add("hidden");
         readonlyView.classList.add("hidden");
@@ -696,6 +711,7 @@
         isCreateMode = false;
         modalTitle.textContent = "تعديل البيانات الأساسية للأسرة";
         btnSaveEdit.textContent = "حفظ التعديلات";
+        editSectionTitle.textContent = EDIT_SECTION_TITLE;
         clearModalAlert();
         populateEditForm(activeFamily);
         readonlyView.classList.add("hidden");
@@ -759,7 +775,7 @@
                     const list = (data.errors || ["تعذر حفظ البيانات."])
                         .map((e) => `<li>${escapeHtml(e)}</li>`)
                         .join("");
-                    showModalAlert(`<ul style="margin: 0; padding-right: 1.25rem;">${list}</ul>`, true);
+                    showFormErrors(`<ul style="margin: 0; padding-right: 1.25rem;">${list}</ul>`);
                     return;
                 }
                 renderReadonly(data.family);
@@ -767,7 +783,7 @@
                 if (window.refreshDashboardTable) window.refreshDashboardTable();
             })
             .catch(() => {
-                showModalAlert("حدث خطأ أثناء الاتصال بالخادم.", true);
+                showFormErrors(escapeHtml("حدث خطأ أثناء الاتصال بالخادم."));
             });
     });
 
