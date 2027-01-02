@@ -36,6 +36,7 @@ from .services import (
     create_reviewer_account,
     delete_lookup_item,
     delete_reviewer_account,
+    format_admin_datetime,
     get_client_ip,
     get_editable_lookup_spec,
     get_login_lock_error,
@@ -482,16 +483,8 @@ def _serialize_request_detail(update_request):
         "status": update_request.status,
         "status_label": update_request.get_status_display(),
         "can_review": update_request.status == UpdateRequest.Status.PENDING,
-        "submitted_at": (
-            update_request.submitted_at.strftime("%Y-%m-%d %H:%M")
-            if update_request.submitted_at
-            else ""
-        ),
-        "reviewed_at": (
-            update_request.reviewed_at.strftime("%Y-%m-%d %H:%M")
-            if update_request.reviewed_at
-            else ""
-        ),
+        "submitted_at": format_admin_datetime(update_request.submitted_at),
+        "reviewed_at": format_admin_datetime(update_request.reviewed_at),
         "reviewed_by": update_request.reviewed_by.username if update_request.reviewed_by else "",
         "rejection_note": update_request.rejection_note,
         "head_national_id": update_request.family.head_national_id,
@@ -924,7 +917,7 @@ def dashboard_account_create_view(request):
             "account": {
                 "id": user.id,
                 "username": user.username,
-                "date_joined": user.date_joined.strftime("%Y-%m-%d %H:%M"),
+                "date_joined": format_admin_datetime(user.date_joined),
             },
             "message": "تم إضافة حساب المراجع بنجاح.",
         },

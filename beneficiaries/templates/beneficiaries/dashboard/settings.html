@@ -1,4 +1,5 @@
 {% extends "beneficiaries/base.html" %}
+{% load admin_format %}
 
 {% block title %}الإعدادات - لوحة التحكم{% endblock %}
 
@@ -336,7 +337,7 @@
                         {% for acc in reviewer_accounts %}
                         <tr data-user-id="{{ acc.id }}" data-username="{{ acc.username }}">
                             <td>{{ acc.username }}</td>
-                            <td style="direction: ltr; text-align: right;">{{ acc.date_joined|date:"Y-m-d H:i" }}</td>
+                            <td style="direction: ltr; text-align: right;">{{ acc.date_joined|admin_datetime }}</td>
                             <td>
                                 <button type="button" class="btn btn-danger btn-sm btn-delete-account">حذف</button>
                             </td>

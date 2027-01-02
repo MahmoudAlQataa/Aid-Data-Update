@@ -630,3 +630,16 @@
 - **التقسيم:** `TASK-49` القديمة أُعيدت كتابتها كقسم "تعديل 10" من 3 مهام بالتسلسل: `TASK-49` (التواريخ والأوقات)، و`TASK-50` (رسائل نوافذ الأدمن)، و`TASK-51` (نصوص المستفيد). ودفعة نشر واحدة بعد `TASK-51`.
 - **النتيجة:** `docs/PRD.md` (تعديل 10، وملاحظة على مثال 9.1)، و`docs/TASKS.md` (قائمة مهام تعديل 10، وتأجيل `TASK-48`)، وحالات الاختبار `TC-F88` إلى `TC-F92` و`TC-S72` إلى `TC-S74` (القسم 14). لم يتغير أي كود.
 - **Commit:** `docs(amendment-10): plan the post-amendment-9 fixes as TASK-49 to TASK-51`
+
+### [TASK-49] — [تعديل 10.1] التواريخ والأوقات في لوحة الأدمن
+
+- **التاريخ:** 2027-01-02
+- **`services.py`:** دالة `format_admin_datetime(value)` تحوّل الوقت إلى `Asia/Gaza` بـ `timezone.localtime()` وتُرجعه بصيغة `Y-m-d hh:mm AM/PM`، و`AM`/`PM` تُبنى يدوياً بالإنجليزية (لا ترجمة Django `ar` ولا `strftime("%p")` المعتمدة على لغة النظام). والقيمة الفارغة تُرجع نصاً فارغاً.
+- **`beneficiaries/templatetags/admin_format.py` (جديد):** فلتر القالب `admin_datetime` يستخدم الدالة نفسها.
+- **`_requests_table_section.html`:** `reviewed_at|default:updated_at|admin_datetime` في تبويبي المقبولة والمرفوضة (كان فلتر `date` يُطبَّق مرتين فتظهر الخانة فارغة)، و`submitted_at|admin_datetime` في تبويب قيد المراجعة.
+- **`dashboard_views.py`:** الدالة في JSON نافذة الطلب (`submitted_at` و`reviewed_at`) وفي رد إنشاء حساب المراجع (`date_joined`). **`settings.html`:** الفلتر في عمود تاريخ إنشاء الحساب.
+- **الاختبارات:** `beneficiaries/test_amend10_task49.py` (11 اختباراً: `TC-F88` و`TC-F89` ثم `TC-S72`، مع الظهر ومنتصف الليل). فشلت أولاً قبل التنفيذ.
+- **التحقق:** `manage.py check` (0 issues)، و`manage.py test` (Ran 263 tests — OK).
+- **المعاينة المحلية:** على قاعدة SQLite وهمية مؤقتة في مجلد خارج المشروع (`seed_demo_data` وحساب أدمن تجريبي)، حُذفت بعد الفحص، ولم تُلمس القاعدة المحلية. النتيجة: `12:30` UTC يظهر `02:30 PM` و`07:05` UTC يظهر `09:05 AM` في تبويبات الجدول الثلاثة ونافذة الطلب وتبويب الحسابات في الإعدادات.
+- **المتبقي:** `TASK-50` ثم `TASK-51`، ثم دفعة النشر.
+- **Commit:** `fix(amendment-10): show admin times in Gaza time with 12-hour AM/PM (TASK-49)`

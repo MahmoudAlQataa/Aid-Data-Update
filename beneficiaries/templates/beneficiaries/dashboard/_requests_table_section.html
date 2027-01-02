@@ -1,3 +1,4 @@
+{% load admin_format %}
 <div id="ajax-counts-data" class="hidden" data-pending="{{ counts.pending }}" data-approved="{{ counts.approved }}" data-rejected="{{ counts.rejected }}"></div>
 <div class="table-meta">
     <span>إجمالي نتائج التبويب: <strong>{{ total_count }}</strong></span>
@@ -27,9 +28,9 @@
                 <td class="ltr-cell">{{ req.mobile_1 }}</td>
                 <td class="ltr-cell">
                     {% if active_tab == "pending" %}
-                        {{ req.submitted_at|date:"Y-m-d H:i" }}
+                        {{ req.submitted_at|admin_datetime }}
                     {% else %}
-                        {{ req.reviewed_at|date:"Y-m-d H:i"|default:req.updated_at|date:"Y-m-d H:i" }}
+                        {{ req.reviewed_at|default:req.updated_at|admin_datetime }}
                     {% endif %}
                 </td>
                 <td>

@@ -38,6 +38,20 @@ NATIONAL_ID_HELP = "9 أرقام إنجليزية، دون مسافات أو ح�
 MOBILE_HELP = "10 أرقام إنجليزية يبدأ بـ 05، دون مسافات أو رموز"
 
 
+def format_admin_datetime(value):
+    """Format a datetime for the admin dashboard: Asia/Gaza time, `Y-m-d hh:mm AM/PM`.
+
+    AM/PM is built by hand in English, because Django's `ar` translation writes
+    "ص"/"م" and `strftime("%p")` depends on the system locale (amendment 10.1).
+    """
+    if not value:
+        return ""
+    local = timezone.localtime(value)
+    hour = local.hour % 12 or 12
+    suffix = "AM" if local.hour < 12 else "PM"
+    return f"{local:%Y-%m-%d} {hour:02d}:{local:%M} {suffix}"
+
+
 class FormErrors(list):
     """Validation errors: a flat list of messages plus their links to form fields.
 
